@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BarChart3, Bell, RefreshCw, Briefcase, Building2, CheckSquare, ChevronRight, FolderOpen, LayoutDashboard, LogOut, Megaphone, Menu as MenuIcon, Moon, Rocket, Sun,
+  BarChart3, Bell, Briefcase, Building2, CheckSquare, ChevronRight, FolderOpen, LayoutDashboard, LogOut, Megaphone, Menu as MenuIcon, Moon, Rocket, Sun,
   Package, Plus, Search, Send, Settings, Users, X, Telescope, Boxes, FileUp, Repeat, ClipboardCheck, ClipboardList, FileMinus2, FileSignature, FileText, FileX2, Landmark, PackageCheck, Receipt, ShieldCheck, ShoppingCart, Truck, WalletCards, type LucideIcon,
 } from "lucide-react";
 import { api, qs, type Page, type Row } from "../lib/api";
@@ -109,34 +109,20 @@ export function Logo({ onDark = false, subtitle = true }: { onDark?: boolean; su
       <BrandMark variant={dark ? "dark" : "light"} className="h-9 w-[34px]" />
       <span className="leading-none">
         <span className={cn("block font-brand text-[19px] font-semibold tracking-[-0.01em]", onDark ? "text-snow" : "text-ink")}>Gexart</span>
-        {subtitle && <span className={cn("mt-1 block text-[9.5px] font-semibold tracking-[0.2em] uppercase", onDark ? "text-snow/45" : "text-muted")}>Sales &amp; Billing</span>}
+        {subtitle && <span className={cn("mt-1 block text-[9.5px] font-semibold tracking-[0.2em] uppercase", onDark ? "text-snow/45" : "text-muted")}>One</span>}
       </span>
     </span>
   );
 }
 
-/** Round-arrow button: reloads the data on the screen (the page itself stays put). Replaces the easy-to-trigger pull-down refresh. */
-function RefreshButton() {
-  const qc = useQueryClient();
-  const fetching = useIsFetching() > 0;
-  const [spin, setSpin] = useState(false);
-  const busy = fetching || spin;
-  return (
-    <button
-      type="button"
-      aria-label="Refresh"
-      title="Refresh"
-      onClick={() => {
-        setSpin(true);
-        void qc.invalidateQueries();
-        window.setTimeout(() => setSpin(false), 900);
-      }}
-      className="flex size-10 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink sm:size-8"
-    >
-      <RefreshCw className={`size-[18px] sm:size-4 ${busy ? "animate-spin" : ""}`} />
-    </button>
-  );
-}
+/** Inside the Android app the bottom tabs are drawn natively; the app tells us which tab was tapped with a "gx:nav" event. */
+type NativeTabs = { setTabs(json: string): void };
+const nativeApp = (): NativeTabs | null => {
+  const b = typeof window === "undefined" ? undefined : (window as unknown as { GexartApp?: NativeTabs }).GexartApp;
+  return b && typeof b.setTabs === "function" ? b : null;
+};
+const NATIVE_ICON: Record<string, string> = { "/": "home", "/accounts": "building", "/billing": "bank", "/opportunities": "briefcase", "/tasks": "check", "/billing/items": "package", "/billing/parties": "users" };
+const isActive = (t: NavItem, path: string) => (t.match ? t.match.test(path) : t.to === "/" ? path === "/" : path.startsWith(t.to));
 
 function ThemeToggle() {
   const { resolved, setPref } = useTheme();
@@ -448,6 +434,30 @@ export function AppShell() {
     : hasBilling
       ? [TABS[0]!, TABS[1]!, { to: "/billing", label: "Billing", icon: Landmark }, TABS[2]!]
       : TABS;
+  const native = nativeApp();
+  const nav = useNavigate();
+  const nativeTabs = JSON.stringify([
+    ...tabs.map((t) => ({ label: t.label, path: t.to, icon: t.to.startsWith("/billing/") && t.label !== "Products" && t.label !== "Parties" ? "receipt" : (NATIVE_ICON[t.to] ?? "menu"), active: !mobileNav && isActive(t, loc.pathname) })),
+    { label: "More", path: "#more", icon: "menu", active: mobileNav },
+  ]);
+  useEffect(() => {
+    native?.setTabs(nativeTabs);
+  }, [native, nativeTabs]);
+  useEffect(() => {
+    if (!native) return;
+    document.documentElement.classList.add("gx-native");
+    const onNav = (e: Event) => {
+      const to = String((e as CustomEvent).detail);
+      if (to === "#more") return setMobileNav((o) => !o);
+      setMobileNav(false);
+      nav(to);
+    };
+    window.addEventListener("gx:nav", onNav);
+    return () => {
+      window.removeEventListener("gx:nav", onNav);
+      native.setTabs("[]"); // signed out: no tab bar
+    };
+  }, [native, nav]);
   return (
     <div className="flex h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <aside className="hidden w-[220px] shrink-0 border-r border-line/0 bg-night lg:block dark:border-line">
@@ -483,7 +493,6 @@ export function AppShell() {
               <Search className="size-[18px]" />
             </button>
             <QuickCreate />
-            <RefreshButton />
             <ThemeToggle />
             <Reminders />
             <UserMenu />
@@ -501,9 +510,9 @@ export function AppShell() {
           </Suspense>
         </main>
         {/* Phones and small tablets: thumb-reach tab bar for the screens used all day. */}
-        <nav aria-label="Quick navigation" className="flex shrink-0 border-t border-line bg-white lg:hidden">
+        <nav aria-label="Quick navigation" className={cn("shrink-0 border-t border-line bg-white lg:hidden", native ? "hidden" : "flex")}>
           {tabs.map((t) => {
-            const active = t.match ? t.match.test(loc.pathname) : t.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(t.to);
+            const active = isActive(t, loc.pathname);
             return (
               <NavLink key={t.to} to={t.to} aria-current={active ? "page" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium", active ? "text-ink" : "text-slate-500")}>
                 {active && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-brand-500" />}

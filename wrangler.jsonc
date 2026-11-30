@@ -34,7 +34,7 @@
   // Task reminders, notification generation and Google Places result purging.
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
-    "APP_NAME": "Sales Gexart",
+    "APP_NAME": "Gexart One",
     "DEMO_MODE": "false",
     // "true" prints invoices in the Inter font (needs the Workers Paid plan: 10 ms CPU on Free is not enough). "false" uses built-in fonts.
     "PDF_INTER": "false",

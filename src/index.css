@@ -87,3 +87,12 @@
   .skeleton { @apply animate-pulse rounded bg-slate-200/70; }
   .section-title { @apply text-[13px] font-semibold text-ink; }
 }
+
+/* Inside the Android app: the tab bar is native, so nothing has to float above a web one; taps feel like an app. */
+html.gx-native { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+html.gx-native header, html.gx-native aside { user-select: none; }
+html.gx-native .bottom-14 { bottom: 0 !important; }
+html.gx-native .gx-fab { bottom: 1rem !important; }
+html.gx-native main > * { animation: gx-in 0.24s ease-out; }
+html.gx-native button:active, html.gx-native a:active { opacity: 0.72; }
+@keyframes gx-in { from { opacity: 0; } to { opacity: 1; } }

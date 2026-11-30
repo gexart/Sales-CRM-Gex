@@ -1,5 +1,9 @@
 <resources>
-    <string name="app_name">Sales Gexart</string>
+    <string name="app_name">Gexart One</string>
     <!-- The live CRM. Leave blank to ask for the address on first launch. -->
     <string name="default_crm_url">https://sales-crm-gexart.tech-gexart.workers.dev</string>
+    <string name="sc_invoice">New invoice</string>
+    <string name="sc_invoices">Invoices</string>
+    <string name="sc_payments">Payments</string>
+    <string name="sc_calls">Calls</string>
 </resources>

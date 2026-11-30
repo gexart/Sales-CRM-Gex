@@ -12,6 +12,17 @@ import android.webkit.URLUtil
 import android.webkit.WebResourceResponse
 import androidx.core.content.FileProvider
 import java.io.File
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -34,6 +45,7 @@ import android.widget.Toast
  * Anything that is not the CRM itself (WhatsApp, the dialer, UPI apps, email, other sites) opens in its own app.
  */
 class MainActivity : Activity() {
+    private val NAV_DP = 66
     private lateinit var prefs: Prefs
     private lateinit var web: WebView
     private var home: String = ""
@@ -47,8 +59,8 @@ class MainActivity : Activity() {
         // A leftover or odd saved address must never stop the app opening: fall back to the built-in one.
         home = prefs.baseUrl.takeIf { it.startsWith("https://") } ?: getString(R.string.default_crm_url)
 
-        window.statusBarColor = Color.parseColor("#141E2E")
-        window.navigationBarColor = Color.parseColor("#141E2E")
+        window.statusBarColor = Color.parseColor("#0B1120")
+        window.navigationBarColor = Color.parseColor("#0B1120")
         web = try {
             WebView(this)
         } catch (e: Exception) {
@@ -71,7 +83,12 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = route(request.url)
 
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                renderTabs("[]") // the page sends its tabs again once it is ready
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
+                hideCover(350)
                 // Files the page builds itself (zip, CSV) arrive without a name; remember the one the page's link asked for.
                 view.evaluateJavascript("if(!window.__gxHook){window.__gxHook=1;document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;if(a)window.__gxName=a.getAttribute('download')||''},true)}", null)
             }
@@ -93,9 +110,11 @@ class MainActivity : Activity() {
             }
 
             private fun showOffline(view: WebView) {
+                renderTabs("[]")
+                hideCover(0)
                 view.loadDataWithBaseURL(
                     null,
-                    "<html><body style='font-family:sans-serif;background:#141E2E;color:#fff;text-align:center;padding:64px 24px'>" +
+                    "<html><body style='font-family:sans-serif;background:#0B1120;color:#fff;text-align:center;padding:64px 24px'>" +
                         "<h2>No connection</h2><p style='opacity:.7'>Gexart needs the internet to open. Invoice requests you make offline are saved and sent later.</p>" +
                         "<p><a href='$home' style='color:#F47A20;font-size:18px'>Try again</a></p></body></html>",
                     "text/html", "UTF-8", null,
@@ -145,12 +164,24 @@ class MainActivity : Activity() {
         web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ -> download(url, userAgent, contentDisposition, mimeType) }
         registerDownloadDone()
 
-        // Keep the page clear of the status bar, the gesture bar and the keyboard. The padding goes on a plain wrapper, never on the WebView, which can stop the page repainting.
-        val frame = android.widget.FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#141E2E"))
+        // The screen: the web view, the native tab bar under it, and the brand cover shown while the first page loads.
+        navBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = LayerDrawable(arrayOf(ColorDrawable(Color.parseColor("#22304D")), ColorDrawable(Color.parseColor("#0E1628")))).apply { setLayerInset(1, 0, dp(1), 0, 0) }
+            visibility = View.GONE
+        }
+        cover = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0B1120"))
+            isClickable = true
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.splash_logo) }, FrameLayout.LayoutParams(dp(160), dp(160), Gravity.CENTER))
+        }
+        // Keep the page clear of the status bar, the gesture bar and the keyboard. The padding goes on this plain wrapper, never on the WebView, which can stop the page repainting.
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0B1120"))
             // The web view must fill the screen: with a wrap-content size every vh/dvh unit reads 0 and the app goes blank.
-            // There is no pull-to-refresh (it fired while scrolling); the app's top bar has a Refresh button.
-            addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(web, FrameLayout.LayoutParams(-1, -1))
+            addView(navBar, FrameLayout.LayoutParams(-1, dp(NAV_DP), Gravity.BOTTOM))
+            addView(cover, FrameLayout.LayoutParams(-1, -1))
             setOnApplyWindowInsetsListener { v, insets ->
                 val top = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.systemBars()).top else insets.systemWindowInsetTop
                 val sysBottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom else insets.systemWindowInsetBottom
@@ -160,6 +191,16 @@ class MainActivity : Activity() {
                 if (Build.VERSION.SDK_INT >= 30) android.view.WindowInsets.CONSUMED else insets.consumeSystemWindowInsets()
             }
         }
+        // The tab bar steps aside while the keyboard is up (the screen gets much shorter).
+        frame.viewTreeObserver.addOnGlobalLayoutListener {
+            val visible = android.graphics.Rect().also { frame.getWindowVisibleDisplayFrame(it) }
+            val keyboard = frame.rootView.height - visible.bottom > dp(160) || frame.paddingBottom > dp(160)
+            if (keyboard != keyboardOpen) {
+                keyboardOpen = keyboard
+                updateBar()
+            }
+        }
+        handler.postDelayed({ hideCover(0) }, 9000)
         setContentView(frame)
         frame.requestApplyInsets()
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(deepLink() ?: home)
@@ -172,6 +213,92 @@ class MainActivity : Activity() {
         }
         askNotificationPermission()
         watchForBlank()
+    }
+
+    // ---- Native tab bar and loading cover ----
+    private lateinit var navBar: LinearLayout
+    private lateinit var cover: FrameLayout
+    private var tabsJson = "[]"
+    private var keyboardOpen = false
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun hideCover(delay: Long) {
+        if (!::cover.isInitialized || cover.visibility != View.VISIBLE) return
+        cover.animate().alpha(0f).setStartDelay(delay).setDuration(260).withEndAction { cover.visibility = View.GONE }.start()
+    }
+
+    private fun updateBar() {
+        if (!::navBar.isInitialized) return
+        val show = navBar.childCount > 0 && !keyboardOpen
+        navBar.visibility = if (show) View.VISIBLE else View.GONE
+        val lp = web.layoutParams as? FrameLayout.LayoutParams ?: return
+        val margin = if (show) dp(NAV_DP) else 0
+        if (lp.bottomMargin != margin) {
+            lp.bottomMargin = margin
+            web.layoutParams = lp
+        }
+    }
+
+    private fun iconFor(key: String) = when (key) {
+        "home" -> R.drawable.nav_home
+        "building" -> R.drawable.nav_building
+        "bank" -> R.drawable.nav_bank
+        "briefcase" -> R.drawable.nav_briefcase
+        "receipt" -> R.drawable.nav_receipt
+        "package" -> R.drawable.nav_package
+        "users" -> R.drawable.nav_users
+        "check" -> R.drawable.nav_check
+        else -> R.drawable.nav_menu
+    }
+
+    /** The page says which tabs to show and which one is active; an empty list hides the bar (signed out, loading, offline). */
+    private fun renderTabs(json: String) {
+        if (!::navBar.isInitialized || json == tabsJson) return
+        tabsJson = json
+        navBar.removeAllViews()
+        val items = try { org.json.JSONArray(json) } catch (e: Exception) { org.json.JSONArray() }
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val path = item.optString("path")
+            val active = item.optBoolean("active")
+            val tint = Color.parseColor(if (active) "#FF8B33" else "#8C9AB8")
+            val icon = ImageView(this).apply {
+                setImageResource(iconFor(item.optString("icon")))
+                setColorFilter(tint)
+            }
+            val pill = FrameLayout(this).apply {
+                if (active) background = GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.parseColor("#2EF47A20"))
+                }
+                addView(icon, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            }
+            val label = TextView(this).apply {
+                text = item.optString("label")
+                setTextColor(if (active) Color.WHITE else tint)
+                textSize = 11f
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                maxLines = 1
+            }
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                contentDescription = item.optString("label")
+                addView(pill, LinearLayout.LayoutParams(dp(56), dp(30)))
+                addView(label, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    pill.scaleX = 0.8f
+                    pill.animate().scaleX(1f).setDuration(220).start()
+                    web.evaluateJavascript("window.dispatchEvent(new CustomEvent('gx:nav',{detail:" + org.json.JSONObject.quote(path) + "}))", null)
+                }
+            }
+            navBar.addView(cell, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        updateBar()
     }
 
     private var lastJsError = ""
@@ -201,7 +328,7 @@ class MainActivity : Activity() {
                     } else {
                         val why = android.text.Html.escapeHtml(lastJsError.ifBlank { "the page did not respond" })
                         web.loadDataWithBaseURL(null,
-                            "<html><body style='font-family:sans-serif;background:#141E2E;color:#fff;padding:48px 24px'>" +
+                            "<html><body style='font-family:sans-serif;background:#0B1120;color:#fff;padding:48px 24px'>" +
                                 "<h2>The app could not start</h2><p style='opacity:.7'>Please update Android System WebView and Google Chrome from the Play Store, then reopen.</p>" +
                                 "<p style='font-size:12px;opacity:.5'>$why</p><p><a href='$home' style='color:#F47A20;font-size:18px'>Try again</a></p></body></html>",
                             "text/html", "UTF-8", null)
@@ -370,6 +497,12 @@ class MainActivity : Activity() {
     /** What the web app can ask of the phone. Only the CRM's own pages can reach it (other sites open outside the app). */
     inner class Bridge {
         @JavascriptInterface fun isApp(): Boolean = true
+
+        /** The page's tab bar, drawn natively: [{label, path, icon, active}]. */
+        @JavascriptInterface
+        fun setTabs(json: String) {
+            runOnUiThread { renderTabs(json) }
+        }
 
         @JavascriptInterface fun recorderConfigured(): Boolean = prefs.configured
 

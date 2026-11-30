@@ -51,7 +51,7 @@ async function embed(doc: PDFDocument, dataUrl?: string | null): Promise<PDFImag
 export async function renderPaymentReceipt(d: ReceiptData): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Receipt ${d.receiptNo} - ${d.party.name}`.replace(/[^\x20-\x7E]/g, ""));
-  doc.setCreator("Sales Gexart");
+  doc.setCreator("Gexart One");
   const reg = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const logo = await embed(doc, BRAND_LOGO);

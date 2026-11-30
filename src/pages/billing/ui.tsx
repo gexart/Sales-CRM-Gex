@@ -5,7 +5,7 @@ import { useBillingAccess } from "../../lib/billing";
 
 /** The round + button, bottom right, above the tab bar on phones. */
 export function Fab({ to, onClick, label = "Create" }: { to?: string; onClick?: () => void; label?: string }) {
-  const cls = "fixed right-4 bottom-[4.75rem] z-30 flex size-14 items-center justify-center rounded-2xl bg-brand-500 text-snow shadow-lg shadow-black/30 transition-transform active:scale-95 lg:bottom-6 lg:right-6";
+  const cls = "gx-fab fixed right-4 bottom-[4.75rem] z-30 flex size-14 items-center justify-center rounded-2xl bg-brand-500 text-snow shadow-lg shadow-black/30 transition-transform active:scale-95 lg:bottom-6 lg:right-6";
   return to ? (
     <Link to={to} aria-label={label} className={cls}><Plus className="size-7" /></Link>
   ) : (

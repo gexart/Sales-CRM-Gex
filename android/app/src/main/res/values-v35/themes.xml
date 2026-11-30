@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 15 forces apps edge to edge; this keeps the app below the status bar like before. -->
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_window</item>
+        <item name="android:statusBarColor">@color/gx_midnight</item>
+        <item name="android:navigationBarColor">@color/gx_midnight</item>
+        <item name="android:windowSplashScreenBackground">@color/gx_midnight</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <!-- Android 15 forces apps edge to edge; this keeps the app below the status bar. -->
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
 </resources>

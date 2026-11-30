@@ -40,7 +40,7 @@ async function storeRelease(env: Env, r: { buf: ArrayBuffer; versionName: string
   if (r.buf.byteLength > APK_MAX_BYTES) throw new ApiError(400, "validation_error", "APK is larger than 80 MB");
   const id = newId();
   const version = r.versionName.replace(/[^\w.+-]/g, "").slice(0, 40) || "build";
-  const fileName = `SalesGexart-${version}.apk`;
+  const fileName = `GexartOne-${version}.apk`;
   const key = `apps/android/${id}/${fileName}`;
   await env.FILES.put(key, r.buf, { httpMetadata: { contentType: APK_MIME }, customMetadata: { release: id } });
   const t = now();
@@ -87,7 +87,7 @@ async function syncFromReleasePage(env: Env, repo: string, userId: string | null
   const existing = await env.DB.prepare(`${SELECT} WHERE r.platform = 'android' AND r.source_ref = ?`).bind(tag).first<Release>();
   if (existing) return { imported: false, message: `Already up to date (${existing.version_name})`, release: existing };
   const version = tag.replace(/^android-v/, "");
-  for (const name of [`SalesGexart-${version}.apk`, `GexartSales-${version}.apk`, `GexartCalls-${version}.apk`]) {
+  for (const name of [`GexartOne-${version}.apk`, `SalesGexart-${version}.apk`, `GexartSales-${version}.apk`, `GexartCalls-${version}.apk`]) {
     const file = await fetch(`https://github.com/${repo}/releases/download/${tag}/${name}`, { headers: { "user-agent": "gexart-crm" } });
     if (!file.ok) continue;
     const release = await storeRelease(env, { buf: await file.arrayBuffer(), versionName: version, source: "github", sourceRef: tag, notes: null, userId });

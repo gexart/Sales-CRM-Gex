@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon to jump straight to these screens. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="new_invoice" android:enabled="true" android:icon="@drawable/shortcut_plus" android:shortcutShortLabel="@string/sc_invoice">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.gexart.calls" android:targetClass="com.gexart.calls.MainActivity">
+            <extra android:name="path" android:value="/billing/invoices/new" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="invoices" android:enabled="true" android:icon="@drawable/shortcut_receipt" android:shortcutShortLabel="@string/sc_invoices">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.gexart.calls" android:targetClass="com.gexart.calls.MainActivity">
+            <extra android:name="path" android:value="/billing/invoices" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="payments" android:enabled="true" android:icon="@drawable/shortcut_wallet" android:shortcutShortLabel="@string/sc_payments">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.gexart.calls" android:targetClass="com.gexart.calls.MainActivity">
+            <extra android:name="path" android:value="/billing/payments" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="calls" android:enabled="true" android:icon="@drawable/shortcut_phone" android:shortcutShortLabel="@string/sc_calls">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.gexart.calls" android:targetClass="com.gexart.calls.MainActivity">
+            <extra android:name="path" android:value="/outreach/calls" />
+        </intent>
+    </shortcut>
+</shortcuts>
