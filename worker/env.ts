@@ -45,10 +45,6 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   BREVO_API_KEY?: string;
   BREVO_WEBHOOK_SECRET?: string;
-  EMAILJS_SERVICE_ID?: string;
-  EMAILJS_TEMPLATE_ID?: string;
-  EMAILJS_PUBLIC_KEY?: string;
-  EMAILJS_PRIVATE_KEY?: string;
   GOOGLE_PLACES_API_KEY?: string;
   YOUTUBE_API_KEY?: string;
   HUNTER_API_KEY?: string;

@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, CheckSquare, Hash, Download, FileText, Pencil, Square, Trash2, Mail, MessageCircle, Phone, Plus, Printer, Search, Send, Wallet } from "lucide-react";
+import { BellRing, Ban, CheckSquare, Hash, Download, FileText, Pencil, Square, Trash2, Mail, MessageCircle, Phone, Plus, Printer, Search, Send, Wallet } from "lucide-react";
 import { PageHeader } from "../../components/layout";
 import { useDebounced } from "../../components/forms";
 import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, Select, Skeleton, Tabs, useToast } from "../../components/ui";
 import { date as fmtDate } from "../../lib/format";
 import { telHref, hasDigits } from "../../lib/contact-links";
-import { invoiceMessage, openWhatsApp, reminderMessage } from "../../lib/invoice-share";
+import { invoiceLink, invoiceMessage, openWhatsApp, reminderMessage } from "../../lib/invoice-share";
+import { fillReminder } from "../../../shared/billing/reminder";
 import { INVOICE_STATUS_TONE, access, bill, errMsg, fileUrl, inr, today, useBillingAccess } from "../../lib/billing";
 import { rupeesToPaise } from "./parts";
 import { Attachments } from "./Attachments";
@@ -147,6 +148,8 @@ export function InvoiceDetailPage() {
   const [repFirst, setRepFirst] = useState("");
   const [repEnd, setRepEnd] = useState("");
   const [mailTo, setMailTo] = useState("");
+  const [remind, setRemind] = useState(false);
+  const billing = useQuery({ queryKey: ["billing-settings"], queryFn: () => bill.get("/settings/billing"), staleTime: 60_000, enabled: remind });
   const [cnReason, setCnReason] = useState("");
   const [cnAmt, setCnAmt] = useState("");
   const q = useQuery({ queryKey: ["billing-invoice", id], queryFn: () => bill.get(`/sales/invoices/${id}`) });
@@ -187,6 +190,11 @@ export function InvoiceDetailPage() {
     onSuccess: (r) => (toast("success", `Email sent${r.provider ? ` via ${r.provider}` : ""}`), setMailOpen(false)),
     onError: (e) => toast("error", errMsg(e)),
   });
+  const remindM = useMutation({
+    mutationFn: () => bill.post(`/sales/invoices/${id}/email`, { kind: "reminder", to: mailTo || undefined }),
+    onSuccess: () => (toast("success", "Reminder emailed"), setRemind(false)),
+    onError: (e) => toast("error", errMsg(e)),
+  });
   const repM = useMutation({
     mutationFn: () => access.post("/recurring", { invoiceId: id, frequency: repFreq, firstRun: repFirst, endDate: repEnd || undefined }),
     onSuccess: () => (toast("success", "Scheduled. See Subscriptions."), setRep(false)),
@@ -211,6 +219,7 @@ export function InvoiceDetailPage() {
           <Button onClick={() => window.open(`/api/v1/billing/sales/invoices/${inv.id}/thermal?inline=1`, "_blank", "noopener")}>Receipt</Button>
           {can("payment.receive") && open && <Button onClick={() => setTds(true)}>TDS</Button>}
           {inv.status !== "CANCELLED" && <Button icon={Mail} onClick={() => (setMailTo(inv.party_email ?? ""), setMailOpen(true))}>Email</Button>}
+          {open && <Button icon={BellRing} onClick={() => (setMailTo(inv.party_email ?? ""), setRemind(true))}>Remind</Button>}
           {can("invoice.approve") && inv.status !== "CANCELLED" && <Button icon={Send} loading={crmM.isPending} onClick={() => crmM.mutate()}>Send to CRM</Button>}
           {can("invoice.create") && inv.status !== "CANCELLED" && <Button onClick={() => (setRepFirst(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)), setRep(true))}>Repeat</Button>}
           {can("invoice.credit_note") && inv.status !== "CANCELLED" && <Button onClick={() => setCn(true)}>Credit note</Button>}
@@ -275,6 +284,15 @@ export function InvoiceDetailPage() {
       </Dialog>
       <Dialog open={mailOpen} onClose={() => setMailOpen(false)} title="Email this invoice" footer={<><Button onClick={() => setMailOpen(false)}>Cancel</Button><Button variant="primary" loading={mailM.isPending} disabled={!/^\S+@\S+\.\S+$/.test(mailTo)} onClick={() => mailM.mutate()}>Send email</Button></>}>
         <Field label="Send to" help="The client gets a link to view and pay the invoice"><input className="input" type="email" inputMode="email" autoFocus value={mailTo} onChange={(e) => setMailTo(e.target.value)} placeholder="client@company.com" /></Field>
+      </Dialog>
+      <Dialog open={remind} onClose={() => setRemind(false)} title="Payment reminder" footer={<>
+          {hasDigits(inv.party_phone ?? "") && <Button icon={MessageCircle} disabled={billing.isLoading} onClick={() => (openWhatsApp(inv.party_phone, billing.data ? fillReminder(billing.data.billing.reminders.message, { customer: inv.party_name, invoice: inv.invoice_no, amount: inr(inv.balance_amount_paise), due: fmtDate(inv.due_date), link: invoiceLink(inv.shareToken) }) : reminderMessage({ party: inv.party_name, outstandingPaise: inv.balance_amount_paise })), setRemind(false))}>WhatsApp</Button>}
+          <Button variant="primary" icon={Mail} loading={remindM.isPending} disabled={!/^\S+@\S+\.\S+$/.test(mailTo)} onClick={() => remindM.mutate()}>Email reminder</Button>
+        </>}>
+        <div className="space-y-3">
+          <p className="text-[13px] text-muted">{inr(inv.balance_amount_paise)} is due on {fmtDate(inv.due_date)}. The wording comes from Billing settings, Reminders.</p>
+          <Field label="Email to"><input className="input" type="email" inputMode="email" autoFocus value={mailTo} onChange={(e) => setMailTo(e.target.value)} placeholder="client@company.com" /></Field>
+        </div>
       </Dialog>
       <Dialog open={cn} onClose={() => setCn(false)} title="Credit note" footer={<><Button onClick={() => setCn(false)}>Cancel</Button><Button variant="primary" loading={cnM.isPending} disabled={cnReason.trim().length < 3} onClick={() => cnM.mutate()}>Create</Button></>}>
         <div className="space-y-3">

@@ -81,49 +81,6 @@ export class ResendEmailSender implements OtpSender {
   }
 }
 
-/**
- * EmailJS (https://www.emailjs.com) through its REST API. Needs, in Cloudflare:
- *   vars    EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY
- *   secret  EMAILJS_PRIVATE_KEY
- * and "Allow EmailJS API for non-browser applications" switched on in the EmailJS account (Account → Security).
- * The template receives: to_email, passcode, purpose, product_name, valid_minutes.
- */
-export class EmailJsEmailSender implements OtpSender {
-  constructor(private env: Env) {}
-
-  static configured(env: Env): boolean {
-    return Boolean(env.EMAILJS_SERVICE_ID && env.EMAILJS_TEMPLATE_ID && env.EMAILJS_PUBLIC_KEY && env.EMAILJS_PRIVATE_KEY);
-  }
-
-  async sendOtp(target: string, code: string, purpose: string): Promise<{ success: boolean; messageId?: string }> {
-    const purposeText = purpose === 'PASSWORD_RESET' ? 'password reset' : purpose.toLowerCase().replace(/_/g, ' ');
-    try {
-      const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          service_id: this.env.EMAILJS_SERVICE_ID,
-          template_id: this.env.EMAILJS_TEMPLATE_ID,
-          user_id: this.env.EMAILJS_PUBLIC_KEY,
-          accessToken: this.env.EMAILJS_PRIVATE_KEY,
-          template_params: {
-            to_email: target,
-            passcode: code,
-            purpose: purposeText,
-            product_name: resolveBrand({ productName: this.env.PRODUCT_NAME }).productName,
-            valid_minutes: '5',
-          },
-        }),
-      });
-      if (!response.ok) console.error('[EmailJsEmailSender] EmailJS rejected the email:', response.status, (await response.text()).slice(0, 200));
-      return { success: response.ok };
-    } catch (err) {
-      console.error('[EmailJsEmailSender] Error sending email:', err);
-      return { success: false };
-    }
-  }
-}
-
 export class DevOtpSender implements OtpSender {
   constructor(private env: Env) {}
 
@@ -143,7 +100,6 @@ export function getOtpSender(channel: string, env: Env): OtpSender {
   if (channel === 'SMS') {
     return new Msg91SmsSender(env);
   }
-  if (EmailJsEmailSender.configured(env)) return new EmailJsEmailSender(env);
   return new ResendEmailSender(env);
 }
 

@@ -3,6 +3,8 @@ import { brevoSend } from "../lib/providers";
 import { resendSend } from "../lib/resend";
 import { gmailSend, type Mailbox } from "../lib/gmail";
 import { recordAudit } from "./access";
+import { fillReminder, istDay } from "../../shared/billing/reminder";
+import { normalizeBillingSettings } from "../../shared/billing/billing-settings";
 
 /**
  * Emails to clients and the push to the agency CRM (crm.gexart.com).
@@ -13,6 +15,9 @@ export type MailResult = { sent: boolean; provider?: string; error?: string };
 type L = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const emailProvider = (env: Env) => String(env.BILLING_EMAIL_PROVIDER || "").toLowerCase().trim();
+
+/** Whether a new invoice is emailed to the customer: the choice made on that invoice, else the company setting. */
+export const emailsOnCreate = (env: Env, choice?: boolean) => choice ?? String(env.BILLING_EMAIL_AUTO || "on").toLowerCase() !== "off";
 
 export async function sendClientEmail(env: Env, m: { to: string; toName?: string; subject: string; text: string; html: string }): Promise<MailResult> {
   const wanted = emailProvider(env);
@@ -46,14 +51,20 @@ const rs = (paise: number) => `Rs. ${((paise ?? 0) / 100).toLocaleString("en-IN"
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function invoiceEmail(o: { company: string; party: string; invoiceNo: string; totalPaise: number; balancePaise: number; dueDate?: string; link: string; kind: "invoice" | "payment" | "reminder"; paidPaise?: number }) {
-  const subject = o.kind === "payment" ? `Payment received for ${o.invoiceNo}` : o.kind === "reminder" ? `Reminder: invoice ${o.invoiceNo} is due` : `Invoice ${o.invoiceNo} from ${o.company}`;
+export function invoiceEmail(o: { company: string; party: string; invoiceNo: string; totalPaise: number; balancePaise: number; dueDate?: string; link: string; kind: "invoice" | "payment" | "reminder"; paidPaise?: number; message?: string; today?: string }) {
+  const overdue = Boolean(o.dueDate && o.today && o.dueDate.slice(0, 10) < o.today);
+  const subject = o.kind === "payment" ? `Payment received for ${o.invoiceNo}` : o.kind === "reminder" ? (overdue ? `Overdue: invoice ${o.invoiceNo} (${rs(o.balancePaise)})` : `Reminder: invoice ${o.invoiceNo} is due${o.dueDate ? ` on ${day(o.dueDate)}` : ""}`) : `Invoice ${o.invoiceNo} from ${o.company}`;
+  // A reminder uses the wording from Billing settings -> Reminders; the link is the button under it.
+  const reminder = o.kind === "reminder" && o.message ? fillReminder(o.message, { customer: o.party, invoice: o.invoiceNo, amount: rs(o.balancePaise), due: day(o.dueDate), link: o.link }) : "";
   const lines =
-    o.kind === "payment"
+    reminder
+      ? [reminder]
+      : o.kind === "payment"
       ? [`Thank you. We received ${rs(o.paidPaise ?? 0)} against invoice ${o.invoiceNo}.`, o.balancePaise > 0 ? `Balance due: ${rs(o.balancePaise)}.` : "This invoice is now paid in full."]
       : [`Your invoice ${o.invoiceNo} for ${rs(o.totalPaise)} is ready.`, o.balancePaise > 0 ? `Amount due: ${rs(o.balancePaise)}${o.dueDate ? ` by ${day(o.dueDate)}` : ""}.` : "It is already paid in full."];
-  const text = `Hello ${o.party},\n\n${lines.join("\n")}\n\nView${o.balancePaise > 0 ? " and pay" : ""} your invoice: ${o.link}\n\nThank you,\n${o.company}`;
-  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111827;max-width:520px"><p>Hello ${esc(o.party)},</p>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}<p><a href="${o.link}" style="display:inline-block;background:#F47A20;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600">View${o.balancePaise > 0 ? " and pay" : ""} invoice</a></p><p style="color:#6B7280">Thank you,<br>${esc(o.company)}</p></div>`;
+  const hello = reminder ? "" : `Hello ${o.party},\n\n`;
+  const text = `${hello}${lines.join("\n")}${reminder.includes(o.link) ? "" : `\n\nView${o.balancePaise > 0 ? " and pay" : ""} your invoice: ${o.link}`}\n\nThank you,\n${o.company}`;
+  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111827;max-width:520px">${reminder ? "" : `<p>Hello ${esc(o.party)},</p>`}${lines.map((l) => `<p style="white-space:pre-line">${esc(l)}</p>`).join("")}<p><a href="${o.link}" style="display:inline-block;background:#F47A20;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600">View${o.balancePaise > 0 ? " and pay" : ""} invoice</a></p><p style="color:#6B7280">Thank you,<br>${esc(o.company)}</p></div>`;
   return { subject, text, html };
 }
 
@@ -65,9 +76,10 @@ export async function emailInvoiceEvent(env: Env, stub: any, invoiceId: string, 
     const party: L | null = inv.party_id ? await stub.getParty(inv.party_id) : null;
     const to = (opts.to || inv.party_email || party?.email || "").trim();
     if (!to) return { sent: false, error: "This customer has no email address" };
+    if (kind === "reminder" && (inv.status === "CANCELLED" || !(inv.balance_amount_paise > 0))) return { sent: false, error: "Nothing is due on this invoice" };
     const settings = (await stub.getAllSettings())?.billing_settings;
     const company = settings?.company?.legalName || inv.branch?.name || "Gexart";
-    const mail = invoiceEmail({ company, party: inv.party_name, invoiceNo: inv.invoice_no, totalPaise: inv.total_paise, balancePaise: inv.balance_amount_paise, dueDate: inv.due_date, link: `${origin}/i/${inv.shareToken}`, kind, paidPaise: opts.paidPaise });
+    const mail = invoiceEmail({ company, party: inv.party_name, invoiceNo: inv.invoice_no, totalPaise: inv.total_paise, balancePaise: inv.balance_amount_paise, dueDate: inv.due_date, link: `${origin}/i/${inv.shareToken}`, kind, paidPaise: opts.paidPaise, message: normalizeBillingSettings(settings).reminders.message, today: istDay() });
     const r = await sendClientEmail(env, { to, toName: inv.party_name, ...mail });
     await recordAudit(env.DB, { actorId: opts.actor?.id ?? null, actorName: opts.actor?.name ?? "system", action: `email.${kind}`, entityType: "invoice", entityId: invoiceId, status: r.sent ? 200 : 502, detail: { to, provider: r.provider, error: r.error } });
     return r;

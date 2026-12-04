@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -154,6 +155,7 @@ fun InvoiceScreen(id: String) {
                     }) { Text("WhatsApp") }
                     if (!cancelled && balance > 0 && me.can("payment.receive")) FilledTonalButton(onClick = { open = "pay" }) { Text("Record payment") }
                     if (!cancelled && balance > 0 && me.can("payment.receive")) FilledTonalButton(onClick = { open = "tds" }) { Text("TDS") }
+                    if (!cancelled && balance > 0) FilledTonalButton(onClick = { open = "remind" }) { Text("Remind") }
                     if (me.can("invoice.edit")) OutlinedButton(onClick = { open = "number" }) { Text("Number & ref") }
                     if (me.can("invoice.edit")) OutlinedButton(onClick = { openWeb(context, "/billing/invoices/$id/edit") }) { Text("Edit") }
                     if (!cancelled && me.can("invoice.cancel")) OutlinedButton(onClick = { open = "cancel" }) { Text("Cancel") }
@@ -233,6 +235,33 @@ fun InvoiceScreen(id: String) {
                 Field("Rate %", rate, { rate = it; exact = "" }, keyboard = KeyboardType.Decimal)
                 Field("Or exact amount (₹)", exact, { exact = it }, keyboard = KeyboardType.Decimal)
                 Text("TDS ${money(tds)} on ${money(taxable)} taxable · ${money(due)} due" + if (tds > due) ". TDS cannot be more than the balance." else "", fontSize = 12.5.sp, color = if (tds > due) Bad else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        "remind" -> {
+            val phone = inv.str("party_phone")
+            val hasPhone = phone.any { it.isDigit() }
+            var how by remember { mutableStateOf("email") }
+            var to by remember { mutableStateOf(inv.str("party_email")) }
+            val prefs = rememberRemote(if (me.can("settings.view")) "/billing/settings/billing" else null)
+            val balance = inv.optLong("balance_amount_paise")
+            val emailing = how == "email"
+            FormDialog("Payment reminder", if (emailing) "Send email" else "Open WhatsApp", action.busy, !emailing || to.contains("@"), close, {
+                if (emailing) action.run {
+                    Api.post("$path/email", json("kind" to "reminder", "to" to to.trim()))
+                    toast(context, "Reminder emailed")
+                    open = ""
+                } else {
+                    val token = inv.str("shareToken")
+                    val template = prefs.data?.optJSONObject("billing")?.optJSONObject("reminders")?.str("message")?.ifBlank { null }
+                        ?: "Dear {customer}, a gentle reminder that invoice {invoice} of {amount} is due on {due}. View and pay: {link}"
+                    whatsApp(context, phone, template.replace("{customer}", inv.str("party_name")).replace("{invoice}", inv.str("invoice_no"))
+                        .replace("{amount}", money(balance)).replace("{due}", day(inv.str("due_date"))).replace("{link}", if (token.isNotBlank()) "${Api.base}/i/$token" else ""))
+                    open = ""
+                }
+            }) {
+                Text("${money(balance)} is due on ${day(inv.str("due_date"))}.")
+                if (hasPhone) Chips(listOf("email" to "Email", "whatsapp" to "WhatsApp"), how, { how = it })
+                if (emailing) Field("Email to", to, { to = it }, keyboard = KeyboardType.Email)
             }
         }
         "number" -> {
@@ -336,6 +365,7 @@ fun InvoiceNew(partyId: String?) {
     var notes by remember { mutableStateOf("") }
     var terms by remember { mutableStateOf("") }
     var defaultsDone by remember { mutableStateOf(false) }
+    var notify by remember { mutableStateOf<Boolean?>(null) } // null = the company setting
     var picking by remember { mutableStateOf("") }
 
     // The company's defaults (credit days, notes, terms, bank, signatory), applied once.
@@ -380,6 +410,7 @@ fun InvoiceNew(partyId: String?) {
             "bankAccountId" to company?.str("defaultBankAccountId")?.ifBlank { null }, "signatoryName" to signatory,
             "invoiceNo" to number?.trim()?.takeIf { it.isNotBlank() && it != nextNumber }, "reference" to reference.trim().ifBlank { null },
             "paymentReference" to utr.trim().takeIf { paid > 0 && it.isNotBlank() },
+            "notifyCustomer" to notify,
         )
     }
 
@@ -443,6 +474,14 @@ fun InvoiceNew(partyId: String?) {
             }
             Field("Notes", notes, { notes = it }, lines = 2)
             Field("Terms", terms, { terms = it }, lines = 2)
+            val emailIt = notify ?: settings.data?.optBoolean("emailInvoiceAuto", true) ?: true
+            Row(Modifier.fillMaxWidth().clickable { notify = !emailIt }, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Email the invoice to the customer", fontWeight = FontWeight.Medium)
+                    if (party != null && party?.str("email").isNullOrBlank()) Text("This customer has no email address saved", fontSize = 12.sp, color = Warn)
+                }
+                Switch(emailIt, { notify = it })
+            }
             TextButton(onClick = { openWeb(context, "/billing/invoices/new") }) { Text("Need extra discount, split payment or drafts? Open the full form") }
         }
     }

@@ -729,6 +729,10 @@ export class BillingDO extends DurableObject {
     return this.invoiceService.getInvoice(id);
   }
 
+  async invoicesDueForReminder(dates: string[]): Promise<{ id: string; email: string }[]> {
+    return this.invoiceService.dueForReminder(dates);
+  }
+
   async listSalesInvoices(params: ListInvoicesParams): Promise<any> {
     return this.invoiceService.listInvoices(params);
   }

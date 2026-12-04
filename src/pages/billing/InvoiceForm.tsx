@@ -43,6 +43,7 @@ export function NewInvoicePage() {
   const [payUtr, setPayUtr] = useState("");
   const [splits, setSplits] = useState<{ amt: string; mode: string }[]>([]);
   const [autoWa, setAutoWa] = useState(getAutoWhatsApp);
+  const [notify, setNotify] = useState<boolean | null>(null); // null = follow the company setting
   const [ref] = useState(newRef);
   const [draftId, setDraftId] = useState<string | null>(sp.get("draft"));
   const [loadedDefaults, setLoadedDefaults] = useState(false);
@@ -116,6 +117,7 @@ export function NewInvoicePage() {
     reference: reference.trim() || (editId ? "" : undefined),
     paymentDate: firstPaid > 0 && payDate ? payDate : undefined,
     paymentReference: firstPaid > 0 && payUtr.trim() ? payUtr.trim() : undefined,
+    notifyCustomer: editId ? undefined : (notify ?? undefined),
   });
   const formState = () => ({ party, inv, due, lines, extra, extraPct, roundOff, notes, terms, bank, signatory, reference });
 
@@ -239,6 +241,12 @@ export function NewInvoicePage() {
                 ? <Select value={signatory} placeholder="Default" onChange={(e) => setSignatory(e.target.value)} options={S.branding.signatures.map((x: any) => ({ value: x.name, label: x.name }))} /> // eslint-disable-line @typescript-eslint/no-explicit-any
                 : <input className="input" value={signatory} onChange={(e) => setSignatory(e.target.value)} placeholder="Authorised signatory name" />}
             </Field>
+            {!editId && (
+              <label className="flex min-h-9 cursor-pointer items-start gap-2.5 text-[13px]">
+                <input type="checkbox" className="mt-0.5 size-4" checked={notify ?? settings.data?.emailInvoiceAuto ?? true} onChange={(e) => setNotify(e.target.checked)} />
+                <span>Email the invoice to the customer{party && !party.email &&<span className="block text-xs text-amber-700 dark:text-amber-300">This customer has no email address saved</span>}</span>
+              </label>
+            )}
             {direct && !editId && <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[13px]"><input type="checkbox" className="size-4" checked={autoWa} onChange={(e) => (setAutoWa(e.target.checked), setAutoWhatsApp(e.target.checked))} />Open WhatsApp with the invoice after saving</label>}
             {!direct && <p className="text-xs text-muted">Your role can only request invoices.</p>}
           </Card>

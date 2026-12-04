@@ -206,7 +206,8 @@ settingsRoutes.put('/numbering', async (c) => {
 settingsRoutes.get('/billing', async (c) => {
   const stub = getStub(c);
   const settings = (await (stub as any).getAllSettings()) as Record<string, unknown>;
-  return c.json({ billing: normalizeBillingSettings(settings?.billing_settings) });
+  // emailInvoiceAuto: what the "email the invoice to the customer" box on a new invoice starts as.
+  return c.json({ billing: normalizeBillingSettings(settings?.billing_settings), emailInvoiceAuto: String((c.env as any).BILLING_EMAIL_AUTO || 'on').toLowerCase() !== 'off' });
 });
 
 // PUT /api/settings/billing — Master Admin; partial sections are merged over the saved ones

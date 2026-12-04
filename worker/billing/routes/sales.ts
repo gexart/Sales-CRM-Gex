@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { Env } from '../types';
 import type { BusinessVariables } from '../middleware/tenant';
 import { renderDocumentFile } from '../invoice-docs';
-import { emailInvoiceEvent, pushInvoiceToCrm } from '../notify';
+import { emailInvoiceEvent, emailsOnCreate, pushInvoiceToCrm } from '../notify';
 import { renderThermalReceipt } from '../print-docs';
 import { normalizeBillingSettings } from '@billing/shared';
 
@@ -168,6 +168,8 @@ export const createInvoiceSchema = z.object({
   /** When the money received with the invoice came in, and its UTR / cheque number (both optional) */
   paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   paymentReference: z.string().trim().max(60).optional(),
+  /** Email the invoice to the customer now. Left out = the "Email clients automatically" setting. */
+  notifyCustomer: z.boolean().optional(),
 });
 
 salesRoutes.post('/invoices', async (c) => {
@@ -202,7 +204,7 @@ salesRoutes.post('/invoices', async (c) => {
     const invId = result?.invoice?.id;
     if (invId) {
       const exec = (c as any).executionCtx;
-      if (String(env.BILLING_EMAIL_AUTO || 'on').toLowerCase() !== 'off') exec.waitUntil(emailInvoiceEvent(env, stub, invId, 'invoice', origin));
+      if (emailsOnCreate(env, parsed.data.notifyCustomer)) exec.waitUntil(emailInvoiceEvent(env, stub, invId, 'invoice', origin));
       if (String(env.AGENCY_CRM_PUSH || 'on').toLowerCase() !== 'off' && env.AGENCY_CRM_HOOK_URL) exec.waitUntil(pushInvoiceToCrm(env, stub, invId, origin, 'invoice.created'));
     }
     return c.json({ ok: true, ...result }, 201);

@@ -1,4 +1,4 @@
-// System emails (welcome / password reset) sent through Resend, EmailJS or Brevo, plus the one-time link tokens behind them.
+// System emails (welcome / password reset) sent through Resend or Brevo, plus the one-time link tokens behind them.
 // These are transactional account emails, separate from the approval-gated outreach workflow.
 import type { Env } from "../env";
 import { escapeHtml } from "../../shared/templating";
@@ -10,28 +10,10 @@ import { newId, now, sha256Hex } from "./util";
 export const WELCOME_TTL_HOURS = 72;
 export const RESET_TTL_MINUTES = 60;
 
-const emailjsConfigured = (env: Env) => Boolean(env.EMAILJS_SERVICE_ID && env.EMAILJS_TEMPLATE_ID && env.EMAILJS_PUBLIC_KEY && env.EMAILJS_PRIVATE_KEY);
 const brevoConfigured = (env: Env) => Boolean(env.BREVO_API_KEY && env.BREVO_SENDER_EMAIL);
 
-/** Account emails go through the first of Resend, EmailJS or Brevo that is fully set up. */
-export const emailConfigured = (env: Env) => resendConfigured(env) || emailjsConfigured(env) || brevoConfigured(env);
-
-/** EmailJS REST API (server side). Needs "Allow EmailJS API for non-browser applications" enabled in the account. */
-async function emailjsSend(env: Env, to: { email: string; name?: string }, subject: string, html: string, text: string) {
-  const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      service_id: env.EMAILJS_SERVICE_ID,
-      template_id: env.EMAILJS_TEMPLATE_ID,
-      user_id: env.EMAILJS_PUBLIC_KEY,
-      accessToken: env.EMAILJS_PRIVATE_KEY,
-      template_params: { to_email: to.email, to_name: to.name ?? "", subject, message_html: html, message: text, from_name: env.BREVO_SENDER_NAME || "Gexart" },
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(`EmailJS ${res.status}: ${(await res.text().catch(() => "")).slice(0, 160) || "request rejected"}`);
-}
+/** Account emails go through Resend, or Brevo when Resend is not set up. */
+export const emailConfigured = (env: Env) => resendConfigured(env) || brevoConfigured(env);
 
 /** Public base URL used in emailed links: APP_URL when set, otherwise the origin the request came in on. */
 export function appBaseUrl(env: Env, requestUrl: string): string {
@@ -104,7 +86,6 @@ async function deliver(env: Env, to: { email: string; name?: string }, subject: 
   if (!emailConfigured(env)) return { sent: false, reason: "Email is not set up. Add the Resend key and sender in Settings → Configuration." };
   try {
     if (resendConfigured(env)) await resendSend(env, { to: to.email, subject, html, text });
-    else if (emailjsConfigured(env)) await emailjsSend(env, to, subject, html, text);
     else await brevoSend(env, { to, subject, html, text, tags: ["gexart-crm", tag] });
     return { sent: true };
   } catch (e) {

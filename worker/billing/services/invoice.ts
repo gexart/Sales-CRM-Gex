@@ -424,6 +424,19 @@ export class InvoiceService {
     };
   }
 
+  /** Unpaid invoices due on any of these dates whose customer has an email address. */
+  dueForReminder(dates: string[]): { id: string; email: string }[] {
+    const days = dates.slice(0, 12);
+    if (!days.length) return [];
+    return this.sql.exec(
+      `SELECT id, email FROM (
+         SELECT id, due_date, TRIM(COALESCE((SELECT email FROM parties WHERE parties.id = invoices.party_id), '')) AS email
+         FROM invoices WHERE status IN ('UNPAID', 'PARTIALLY_PAID') AND balance_amount_paise > 0 AND substr(due_date, 1, 10) IN (${days.map(() => '?').join(',')})
+       ) WHERE email != '' ORDER BY due_date LIMIT 200`,
+      ...days,
+    ).toArray() as unknown as { id: string; email: string }[];
+  }
+
   /**
    * Fetch invoice by ID with line items, payments, and share token
    */

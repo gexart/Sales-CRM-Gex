@@ -265,15 +265,16 @@ function Reminders({ edit }: { edit: boolean }) {
   const nums = (v: string) => v.split(/[,\s]+/).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
   return (
     <Card>
-      <CardHeader title="Payment reminders" subtitle="The wording used when you remind a customer on WhatsApp" />
+      <CardHeader title="Payment reminders" subtitle="Remind customers about unpaid invoices by email or WhatsApp" />
       <div className="space-y-3 p-4">
         <label className="flex items-center gap-2.5 text-[13px]"><input type="checkbox" className="size-4" disabled={!edit} checked={r.enabled} onChange={(e) => setR({ ...r, enabled: e.target.checked })} />Reminders on</label>
+        <label className="flex items-start gap-2.5 text-[13px]"><input type="checkbox" className="mt-0.5 size-4" disabled={!edit || !r.enabled} checked={r.enabled && r.autoEmail} onChange={(e) => setR({ ...r, autoEmail: e.target.checked })} /><span>Email customers automatically on these days<span className="block text-xs text-muted">Sent between 10 am and 7 pm India time to customers with an email address. WhatsApp reminders are sent by you from the invoice.</span></span></label>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Days before due" help="e.g. 3"><input className="input" disabled={!edit} value={r.before} onChange={(e) => setR({ ...r, before: e.target.value })} /></Field>
           <Field label="Days after due" help="e.g. 1, 7, 15"><input className="input" disabled={!edit} value={r.after} onChange={(e) => setR({ ...r, after: e.target.value })} /></Field>
         </div>
         <Field label="Message" help="Use {customer} {invoice} {amount} {due} {link}"><textarea className="input min-h-24" disabled={!edit} value={r.message} onChange={(e) => setR({ ...r, message: e.target.value })} /></Field>
-        {edit && <div className="flex justify-end"><Button variant="primary" loading={save.isPending} onClick={() => save.mutate({ reminders: { enabled: r.enabled, daysBefore: nums(r.before), daysAfter: nums(r.after), message: r.message } })}>Save</Button></div>}
+        {edit && <div className="flex justify-end"><Button variant="primary" loading={save.isPending} onClick={() => save.mutate({ reminders: { enabled: r.enabled, autoEmail: r.autoEmail, daysBefore: nums(r.before), daysAfter: nums(r.after), message: r.message } })}>Save</Button></div>}
       </div>
     </Card>
   );

@@ -31,6 +31,7 @@ import { billingAccessRoutes } from "./billing/access-routes";
 import { draftRoutes } from "./billing/drafts";
 import { attachmentRoutes } from "./billing/attachments";
 import { recurringRoutes, runDueRecurring } from "./billing/recurring";
+import { runPaymentReminders } from "./billing/reminders";
 import { historyImportRoutes } from "./billing/history-import";
 import { accountLinkRoutes } from "./billing/account-link";
 import { publicBillingRoutes } from "./billing/public";
@@ -122,5 +123,5 @@ export default {
     return app.fetch(req, await withSettings(env), ctx);
   },
   queue: async (batch: MessageBatch<Job>, env: Env) => handleQueue(batch, await withSettings(env)),
-  scheduled: (_event: ScheduledController, env: Env, ctx: ExecutionContext) => ctx.waitUntil(withSettings(env).then(async (e) => { await scheduled(e); await runDueRecurring(e); })),
+  scheduled: (_event: ScheduledController, env: Env, ctx: ExecutionContext) => ctx.waitUntil(withSettings(env).then(async (e) => { await scheduled(e); await runDueRecurring(e); await runPaymentReminders(e); })),
 } satisfies ExportedHandler<Env, Job>;

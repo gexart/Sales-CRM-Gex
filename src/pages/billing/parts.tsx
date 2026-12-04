@@ -6,7 +6,7 @@ import { useDebounced } from "../../components/forms";
 import { bill, inr, useBillingAccess } from "../../lib/billing";
 import { QuickItem, QuickParty } from "./quick";
 
-export interface Party { id: string; name: string; phone?: string; stateCode?: string; gstin?: string | null; type?: string }
+export interface Party { id: string; name: string; phone?: string; email?: string | null; stateCode?: string; gstin?: string | null; type?: string }
 
 /** Type to search customers; pick one. Works with a thumb: big rows, no tiny dropdown. */
 export function PartyPicker({ value, onPick, type = "CUSTOMER", label = "Customer" }: { value: Party | null; onPick: (p: Party | null) => void; type?: string; label?: string }) {
