@@ -56,6 +56,11 @@ jobs:
             exit 1
           fi
 
+      # A build that fails its tests or Android's own checks is never published to phones.
+      - name: Test and check
+        working-directory: android
+        run: gradle --no-daemon testDebugUnitTest lintDebug
+
       - name: Build APK
         working-directory: android
         env:

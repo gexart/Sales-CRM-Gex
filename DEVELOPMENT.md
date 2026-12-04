@@ -87,12 +87,18 @@ Each smoke run creates uniquely named records and a `rep-*@gexart.test` user.
 |---|---|
 | `npm run dev` | Vite + Worker (workerd) with HMR on port 5173 |
 | `npm run typecheck` | `tsc -b` for the app and Worker projects |
-| `npm test` | 33 Vitest unit tests (robots, rubrics, tech detection, qualification, CSV, PDF, templating, scheduling) |
+| `npm run lint` | oxlint (hooks rules and correctness); warnings fail |
+| `npm test` | Vitest unit tests: Worker logic in `test/`, browser helpers in `test/web/` |
+| `npm run check` | type check, lint and tests together; run before pushing |
 | `node scripts/smoke.mjs [baseUrl]` | 129 end-to-end API checks against the running dev server |
 | `CF_REMOTE_BINDINGS=1 npm run dev` | Dev with remote bindings (Workers AI) after `wrangler login` |
 | `npm run build` | Typecheck and build the client and Worker bundles into `dist/` |
 | `npm run db:migrate:local` / `:remote` | Apply pending D1 migrations |
 | `npm run deploy` | Build and `wrangler deploy` |
+
+## Android app (`android/`)
+
+Gexart One is native Kotlin (Jetpack Compose): `core/` is plain logic (API, formatting, saved answers for offline use), `ui/` the screens, and `Updater.kt` installs new builds from the CRM. Check it with `gradle testDebugUnitTest lintDebug` (JDK 17, Gradle 8.10.2). A push that touches `android/` runs the same checks and then publishes a release, which phones pick up as an update.
 
 ## Migrations
 
@@ -162,7 +168,7 @@ service binding -> the `sales-crm-gexart` Worker.
 
 ### Automatic deploys from GitHub
 
-Every push to `main` deploys by itself via `.github/workflows/deploy.yml` (typecheck, tests, build, remote D1
+Every push to `main` deploys by itself via `.github/workflows/deploy.yml` (typecheck, lint, tests, build, remote D1
 migrations, `wrangler deploy`). Android-only and Markdown-only pushes are skipped. Add a repository variable
 `APP_URL` (e.g. `https://sales.gexart.com`) to get a live health check after each deploy.
 

@@ -24,6 +24,8 @@ function Grid({ tiles }: { tiles: Tile[] }) {
   );
 }
 
+const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="space-y-2.5"><h2 className="px-1 text-lg font-semibold tracking-tight">{title}</h2>{children}</section>;
+
 function monthRange(offset: number) {
   const d = new Date();
   const a = new Date(d.getFullYear(), d.getMonth() + offset, 1);
@@ -84,7 +86,6 @@ export function BillingHome() {
   const visibleCreate = create.filter((t) => t.show);
   const hasMore = moreCreate.some((t) => t.show);
   const company = settings.data?.billing?.company?.legalName;
-  const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="space-y-2.5"><h2 className="px-1 text-lg font-semibold tracking-tight">{title}</h2>{children}</section>;
 
   return (
     <div className="space-y-5 px-4 pt-4 pb-8 sm:px-6">

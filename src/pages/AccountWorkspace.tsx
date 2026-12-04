@@ -536,16 +536,17 @@ function DigitalSnapshot({ a, insights, onTab }: { a: Row; insights?: Row; onTab
   );
 }
 
+const Group = ({ title, rows, tone, empty }: { title: string; rows: Row[]; tone: "amber" | "green" | "gray"; empty: string }) => (
+  <div>
+    <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">{title}</div>
+    <div className="flex flex-wrap gap-1.5">
+      {rows.length ? rows.map((s) => <Badge key={s.id} tone={tone}>{s.name}{s.status !== "not_assessed" && tone === "gray" ? ` · ${E.labelOf(E.ASSESSMENT_STATUSES, s.status)}` : ""}</Badge>) : <span className="text-xs text-muted">{empty}</span>}
+    </div>
+  </div>
+);
+
 function InsightsTab({ a, insights, loading }: { a: Row; insights?: Row; loading: boolean }) {
   if (loading || !insights) return <Skeleton className="h-64" />;
-  const Group = ({ title, rows, tone, empty }: { title: string; rows: Row[]; tone: "amber" | "green" | "gray"; empty: string }) => (
-    <div>
-      <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">{title}</div>
-      <div className="flex flex-wrap gap-1.5">
-        {rows.length ? rows.map((s) => <Badge key={s.id} tone={tone}>{s.name}{s.status !== "not_assessed" && tone === "gray" ? ` · ${E.labelOf(E.ASSESSMENT_STATUSES, s.status)}` : ""}</Badge>) : <span className="text-xs text-muted">{empty}</span>}
-      </div>
-    </div>
-  );
   return (
     <>
       <Card className="border-brand-200 bg-brand-50/40 p-4">

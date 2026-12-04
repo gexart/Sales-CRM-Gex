@@ -229,7 +229,7 @@ export function AuditReport({ runId, account }: { runId: string; account: Row })
   });
   const cancel = useMutation({ mutationFn: () => api.post(`/audits/${runId}/cancel`), onSuccess: () => qc.invalidateQueries({ queryKey: ["audits"] }) });
 
-  const findings: Row[] = q.data?.findings ?? [];
+  const findings: Row[] = useMemo(() => q.data?.findings ?? [], [q.data]);
   const chosen = findings.filter((f) => selected.has(f.id));
   const relatedProducts = useMemo(() => {
     const m = new Map<string, Row>();

@@ -3,7 +3,6 @@
 const BASE = process.argv[2] ?? "http://localhost:5173";
 const ADMIN = { email: process.env.SMOKE_ADMIN_EMAIL ?? "admin@gexart.test", password: process.env.SMOKE_ADMIN_PASSWORD ?? "LocalDevOnly-2026" };
 const run = Date.now().toString(36);
-const PW = "Smoke-Pass-2026!x";
 let failures = 0;
 
 function client() {

@@ -48,7 +48,7 @@ export function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ done: number; failed: { row: number; reason: string }[] } | null>(null);
   const fields: ColumnMappingConfig[] = kind === "items" ? ITEM_IMPORT_FIELDS : PARTY_IMPORT_FIELDS;
-  const headers = table[0] ?? [];
+  const headers = useMemo(() => table[0] ?? [], [table]);
   const objects = useMemo(() => table.slice(1).map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ""]))), [table, headers]);
   const parsed = useMemo(() => objects.map((o, i) => (kind === "parties" ? parsePartyImportRow(o, mapping, i + 2) : parseItemImportRow(o, mapping, i + 2))), [objects, mapping, kind]);
   const valid = parsed.filter((p) => p.isValid);

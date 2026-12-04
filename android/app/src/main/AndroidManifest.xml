@@ -7,6 +7,9 @@
     <!-- Detect when a call ends so the upload can start promptly. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The app updates itself from the CRM. Android asks the person to allow this once. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:allowBackup="false"
@@ -31,6 +34,13 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- The CRM's own pages, for screens that are not native yet. -->
+        <activity
+            android:name=".WebActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Lets the phone's PDF viewer open files saved by the app. -->
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -45,6 +55,9 @@
             android:name=".RecorderActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Receives Android's answer when the app installs its own update. -->
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <!-- Schedules a sync shortly after each call ends. The 15-minute periodic sync is the fallback. -->
         <receiver
