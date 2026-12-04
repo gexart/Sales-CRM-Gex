@@ -62,7 +62,7 @@ jobs:
       - name: Deploy Worker and site
         run: npx wrangler deploy
 
-      # Optional: add a repository variable APP_URL (e.g. https://sales.gexart.com) to get a live check after each deploy.
+      # Optional: add a repository variable APP_URL (e.g. https://one.gexart.com) to get a live check after each deploy.
       - name: Health check
         if: vars.APP_URL != ''
         run: |

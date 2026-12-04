@@ -41,7 +41,7 @@
     // Verified sender for Brevo transactional email (must be verified in your Brevo account).
     "BREVO_SENDER_EMAIL": "",
     "BREVO_SENDER_NAME": "Gexart",
-    // Public address used in emailed links (welcome / password reset), e.g. "https://sales.gexart.com". Blank = the address the request arrived on (recommended until a custom domain is live).
+    // Public address used in emailed links (welcome / password reset), e.g. "https://one.gexart.com". Blank = the address the request arrived on (recommended until a custom domain is live).
     "APP_URL": "",
     // Daily call caps per external provider (protects paid credits). 0 disables the provider.
     "QUOTA_GOOGLE_PLACES": "100",

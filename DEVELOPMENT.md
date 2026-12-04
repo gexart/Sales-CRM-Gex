@@ -152,25 +152,25 @@ Not yet performed for this project. Steps:
 11. Smoke test: `node scripts/smoke.mjs https://<your-worker>.workers.dev` after setting
    `SMOKE_ADMIN_EMAIL` / `SMOKE_ADMIN_PASSWORD` (note: it creates test records).
 
-### sales.gexart.com (DNS stays at Hostinger)
+### one.gexart.com (DNS stays at Hostinger)
 
 Workers custom domains need Cloudflare DNS, so a tiny Cloudflare **Pages** project (`pages-front/`, project
 `sales-crm-front`) fronts the CRM, exactly like crm.gexart.com: a plain CNAME at Hostinger -> Pages ->
 service binding -> the `sales-crm-gexart` Worker.
 
-1. Cloudflare -> Workers & Pages -> `sales-crm-front` -> Custom domains -> Set up a custom domain -> `sales.gexart.com`.
-2. Hostinger DNS: CNAME `sales` -> `sales-crm-front.pages.dev`. Back in Cloudflare click *Check DNS records*; it activates by itself.
+1. Cloudflare -> Workers & Pages -> `sales-crm-front` -> Custom domains -> Set up a custom domain -> `one.gexart.com`.
+2. Hostinger DNS: CNAME `one` -> `sales-crm-front.pages.dev`. Back in Cloudflare click *Check DNS records*; it activates by itself.
 3. Update the front door (rarely needed): copy `pages-front/` to a folder **outside this repo** and run
    `npx wrangler pages deploy ./dist --project-name sales-crm-front --branch main` there. Do not run Pages commands
    inside this repo: the newer Wrangler sees the repo's Worker build config and deploys the Worker instead.
-4. Optional: set `APP_URL` to `https://sales.gexart.com` (Settings -> Configuration). Left blank, emailed links use
-   whichever address the request came in on, which is already sales.gexart.com through the front door.
+4. Optional: set `APP_URL` to `https://one.gexart.com` (Settings -> Configuration). Left blank, emailed links use
+   whichever address the request came in on, which is already one.gexart.com through the front door.
 
 ### Automatic deploys from GitHub
 
 Every push to `main` deploys by itself via `.github/workflows/deploy.yml` (typecheck, lint, tests, build, remote D1
 migrations, `wrangler deploy`). Android-only and Markdown-only pushes are skipped. Add a repository variable
-`APP_URL` (e.g. `https://sales.gexart.com`) to get a live health check after each deploy.
+`APP_URL` (e.g. `https://one.gexart.com`) to get a live health check after each deploy.
 
 1. GitHub repo -> Settings -> Secrets and variables -> Actions -> add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
    Create the token at dash.cloudflare.com -> My Profile -> API Tokens -> Create Token -> *Edit Cloudflare Workers*
