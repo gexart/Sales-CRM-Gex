@@ -40,6 +40,7 @@ configRoutes.get("/", async (c) => {
       sections: CONFIG_SECTIONS,
       values,
       encryption: c.env.SETTINGS_ENCRYPTION_KEY ? "worker_secret" : "database_key",
+      resend_webhook_url: `${new URL(c.req.url).origin}/api/v1/webhooks/resend`,
       brevo_webhook_url: hook ? `${new URL(c.req.url).origin}/api/v1/webhooks/brevo?token=${encodeURIComponent(hook)}` : null,
     },
   });

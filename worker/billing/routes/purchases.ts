@@ -1,3 +1,4 @@
+import { tdsRate } from '../services/tds-label';
 import { Hono } from 'hono';
 import { approvalGate, grossPaise, type GateLine } from '../services/approval-gate';
 import { z } from 'zod';
@@ -172,8 +173,9 @@ purchaseRoutes.post('/bills/:id/tds', async (c) => {
   const bill = await stub.getPurchaseBill(c.req.param('id'));
   if (!bill) return c.json({ error: 'Purchase not found' }, 404);
   const taxable = (bill.subtotal_paise ?? 0) - (bill.discount_paise ?? 0);
-  const rate = parsed.data.ratePercent ?? TDS_RATES[parsed.data.section] ?? 0;
-  const amount = parsed.data.amountPaise ?? Math.round((taxable * rate) / 100);
+  const chosen = parsed.data.ratePercent ?? TDS_RATES[parsed.data.section] ?? 0;
+  const amount = parsed.data.amountPaise ?? Math.round((taxable * chosen) / 100);
+  const rate = tdsRate(taxable, parsed.data.amountPaise, chosen);
   const due = (bill.total_paise ?? 0) - (bill.paid_amount_paise ?? 0);
   if (!(amount > 0)) return c.json({ error: 'TDS amount must be above zero' }, 400);
   if (amount > due) return c.json({ error: 'TDS is more than the balance still due on this purchase' }, 400);

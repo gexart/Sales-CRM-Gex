@@ -8,12 +8,23 @@ export interface ResendMessage {
   text: string;
 }
 
-export const resendConfigured = (env: Env) => Boolean(env.RESEND_API_KEY && env.RESEND_SENDER_EMAIL);
+/** Used until an admin saves something else. The domain has to be verified in Resend. */
+export const DEFAULT_SENDER = "no-reply@notifications.gexart.com";
+export const DEFAULT_REPLY_TO = "tech.gexart@gmail.com";
 
-const payload = (env: Env, m: ResendMessage) => ({ from: `${env.RESEND_SENDER_NAME || "Gexart"} <${env.RESEND_SENDER_EMAIL}>`, to: [m.to], subject: m.subject, html: m.html, text: m.text });
+export const resendConfigured = (env: Env) => Boolean(env.RESEND_API_KEY);
+
+const payload = (env: Env, m: ResendMessage) => ({
+  from: `${env.RESEND_SENDER_NAME || "Gexart"} <${env.RESEND_SENDER_EMAIL || DEFAULT_SENDER}>`,
+  reply_to: env.RESEND_REPLY_TO || DEFAULT_REPLY_TO,
+  to: [m.to],
+  subject: m.subject,
+  html: m.html,
+  text: m.text,
+});
 
 async function post(env: Env, path: string, body: unknown) {
-  if (!resendConfigured(env)) throw new Error("Resend needs an API key and a sender email");
+  if (!resendConfigured(env)) throw new Error("Resend needs an API key");
   const res = await fetch(`https://api.resend.com${path}`, {
     method: "POST",
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },

@@ -1,3 +1,4 @@
+import { shownModeSql, shownPayment } from './tds-label';
 import { newId } from '@billing/shared';
 import { allocateDocNumber, type NumberingSql } from './numbering';
 
@@ -87,7 +88,7 @@ export function listPayments(sql: NumberingSql, p: ListPaymentsParams) {
     args.push(p.endDate);
   }
   if (p.mode) {
-    where += ' AND p.mode = ?';
+    where += ` AND ${shownModeSql('p.')} = ?`;
     args.push(p.mode);
   }
   if (p.search) {
@@ -96,7 +97,7 @@ export function listPayments(sql: NumberingSql, p: ListPaymentsParams) {
     args.push(q, q, q);
   }
   const from = 'FROM payments p LEFT JOIN parties pt ON pt.id = p.party_id LEFT JOIN invoices i ON i.id = p.invoice_id';
-  const byMode = rows(sql.exec(`SELECT p.mode AS mode, COUNT(*) AS n, COALESCE(SUM(p.amount_paise), 0) AS total ${from} ${where} GROUP BY p.mode`, ...args));
+  const byMode = rows(sql.exec(`SELECT ${shownModeSql('p.')} AS mode, COUNT(*) AS n, COALESCE(SUM(p.amount_paise), 0) AS total ${from} ${where} GROUP BY 1`, ...args));
   const limit = Math.min(Math.max(Math.trunc(p.limit ?? 50) || 50, 1), 500);
   const offset = Math.max(Math.trunc(p.offset ?? 0) || 0, 0);
   const payments = rows(
@@ -109,7 +110,7 @@ export function listPayments(sql: NumberingSql, p: ListPaymentsParams) {
   const totalPaise = byMode.reduce((s, r) => s + Number(r.total), 0);
   const count = byMode.reduce((s, r) => s + Number(r.n), 0);
   return {
-    payments,
+    payments: payments.map(shownPayment),
     totalCount: count,
     totalPaise,
     byMode: Object.fromEntries(byMode.map((r) => [String(r.mode), Number(r.total)])),

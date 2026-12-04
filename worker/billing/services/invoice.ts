@@ -1,3 +1,4 @@
+import { shownPayment } from './tds-label';
 import { moneyAccountFor, recordPaymentRow } from './payment-record';
 import { allocateDocNumber } from './numbering';
 import {
@@ -474,7 +475,7 @@ export class InvoiceService {
       party_email: partyInfo?.email ?? null,
       transport,
       shareToken,
-      payments: this.sql.exec("SELECT id, payment_no, mode, amount_paise, date FROM payments WHERE invoice_id = ? AND type = 'IN' ORDER BY created_at", String(id)).toArray(),
+      payments: this.sql.exec("SELECT id, payment_no, mode, amount_paise, date, reference_no, notes FROM payments WHERE invoice_id = ? AND type = 'IN' ORDER BY created_at", String(id)).toArray().map(shownPayment),
       amountInWords: amountInWords(new Decimal(inv.total_paise || 0).div(100)),
     };
   }
@@ -726,7 +727,7 @@ export class InvoiceService {
 
   /** Payments on an invoice, newest first. */
   private invoicePayments(invoiceId: string): any[] {
-    return this.sql.exec("SELECT * FROM payments WHERE invoice_id = ? AND type = 'IN' ORDER BY created_at DESC", invoiceId).toArray();
+    return this.sql.exec("SELECT * FROM payments WHERE invoice_id = ? AND type = 'IN' ORDER BY created_at DESC", invoiceId).toArray().map(shownPayment);
   }
 
   private creditNotesTotal(invoiceId: string): number {

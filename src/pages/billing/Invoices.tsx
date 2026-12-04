@@ -298,7 +298,7 @@ export function InvoiceDetailPage() {
       </Dialog>
       <Dialog open={!!rmPay} onClose={() => setRmPay(null)} title="Remove this payment?" footer={<><Button onClick={() => setRmPay(null)}>Keep it</Button><Button variant="danger" loading={rmM.isPending} disabled={reason.trim().length < 3} onClick={() => rmM.mutate()}>Remove payment</Button></>}>
         <div className="space-y-3">
-          <p className="text-[13px] text-muted">{rmPay ? `${inr(rmPay.amount_paise)} (${rmPay.mode}, ${rmPay.payment_no}) is taken back out of cash or bank, and the customer owes it again.` : ""}</p>
+          <p className="text-[13px] text-muted">{rmPay ? `${inr(rmPay.amount_paise)} (${rmPay.mode}, ${rmPay.payment_no}) is taken back out of ${String(rmPay.mode).startsWith("TDS") ? "TDS receivable" : "cash or bank"}, and the customer owes it again.` : ""}</p>
           <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Entered twice, cheque bounced..." /></Field>
         </div>
       </Dialog>

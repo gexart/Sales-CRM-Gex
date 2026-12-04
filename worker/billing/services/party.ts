@@ -200,7 +200,7 @@ export class PartyService {
          UNION ALL
          SELECT id, date, CASE type WHEN 'IN' THEN 'PAYMENT_RECEIVED' ELSE 'PAYMENT_MADE' END, payment_no,
                 CASE type WHEN 'IN' THEN 0 ELSE amount_paise END, CASE type WHEN 'IN' THEN amount_paise ELSE 0 END,
-                'Payment ' || CASE type WHEN 'IN' THEN 'received' ELSE 'made' END || ' via ' || mode, created_at
+                CASE WHEN notes LIKE 'TDS deducted %' THEN notes ELSE 'Payment ' || CASE type WHEN 'IN' THEN 'received' ELSE 'made' END || ' via ' || mode END, created_at
            FROM payments WHERE party_id = ?
          ORDER BY date ASC, created_at ASC`,
         partyId, partyId, partyId, partyId, partyId,

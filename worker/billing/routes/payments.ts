@@ -1,3 +1,4 @@
+import { shownPayment } from '../services/tds-label';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import type { BusinessVariables } from '../middleware/tenant';
@@ -39,7 +40,7 @@ paymentRoutes.get('/:id/receipt', async (c) => {
   const pdf = await renderPaymentReceipt({
     receiptNo: String(p.payment_no),
     date: String(p.date),
-    mode: String(p.mode),
+    mode: String(shownPayment(p).mode),
     referenceNo: p.reference_no,
     notes: p.notes,
     amountPaise: Number(p.amount_paise),

@@ -16,7 +16,7 @@ export const emailProvider = (env: Env) => String(env.BILLING_EMAIL_PROVIDER || 
 
 export async function sendClientEmail(env: Env, m: { to: string; toName?: string; subject: string; text: string; html: string }): Promise<MailResult> {
   const wanted = emailProvider(env);
-  const order = wanted === "off" ? [] : wanted ? [wanted] : ["gmail", "brevo", "resend"];
+  const order = wanted === "off" ? [] : wanted ? [wanted] : ["resend", "gmail", "brevo"];
   let lastError = "No email provider is set up. Open Settings, then Configuration, then Billing emails.";
   for (const p of order) {
     try {

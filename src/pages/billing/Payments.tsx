@@ -23,7 +23,7 @@ function rangeDates(r: Range): { startDate?: string; endDate?: string } {
   }
   return {};
 }
-const MODE: Record<string, string> = { CASH: "Cash", UPI: "UPI", BANK: "Bank", CARD: "Card", NET_BANKING: "Net banking", CHEQUE: "Cheque" };
+const MODE: Record<string, string> = { CASH: "Cash", UPI: "UPI", BANK: "Bank", CARD: "Card", NET_BANKING: "Net banking", CHEQUE: "Cheque", TDS: "TDS" };
 
 /** Every payment received from customers (and made to vendors): filter, total by mode, open a receipt, export to Excel. */
 export function PaymentsPage() {

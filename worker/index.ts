@@ -18,6 +18,7 @@ import { importRoutes } from "./routes/imports";
 import { discoveryRoutes } from "./routes/discovery";
 import { salesRoutes } from "./routes/sales";
 import { brevoRoutes, webhookRoutes } from "./routes/brevo";
+import { resendWebhookRoutes } from "./routes/resend-webhook";
 import { callRoutes, deviceAdminRoutes, deviceRoutes } from "./routes/calls";
 import { notificationRoutes, scheduled } from "./routes/notifications";
 import { handleQueue } from "./jobs";
@@ -65,6 +66,7 @@ api.get("/health", async (c) => {
 });
 api.route("/auth", authRoutes);
 api.route("/webhooks", webhookRoutes);
+api.route("/webhooks", resendWebhookRoutes);
 // The Android app authenticates with a device token, not a session cookie.
 api.route("/device", deviceRoutes);
 // Harvey bridge: same bearer-token auth as phones (deviceRoutes' middleware covers /device/*).

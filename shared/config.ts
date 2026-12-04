@@ -34,11 +34,13 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
   {
     id: "resend",
     title: "Resend email and notifications",
-    description: "Your Resend key and sender. Used for staff notification emails, welcome and password-reset emails, and client invoice emails when Resend is the provider.",
+    description: "Your Resend key and sender. Used for staff notification emails, welcome and password-reset emails, and client invoice emails (unless another provider is chosen below).",
     fields: [
       { key: "RESEND_API_KEY", label: "Resend API key", kind: "secret", placeholder: "re_…", help: "resend.com → API keys. Stored encrypted and never shown in full.", link: "https://resend.com/api-keys" },
-      { key: "RESEND_SENDER_EMAIL", label: "Sender email", kind: "email", placeholder: "notify@yourdomain.com", help: "An address on a domain you have verified at resend.com/domains." },
+      { key: "RESEND_SENDER_EMAIL", label: "Sender email", kind: "email", placeholder: "no-reply@notifications.gexart.com", help: "Leave empty to send from no-reply@notifications.gexart.com. The domain must be verified at resend.com/domains." },
+      { key: "RESEND_REPLY_TO", label: "Replies go to", kind: "email", placeholder: "tech.gexart@gmail.com", help: "Leave empty to use tech.gexart@gmail.com." },
       { key: "RESEND_SENDER_NAME", label: "Sender name", kind: "text", placeholder: "Gexart", help: "Shown as the From name." },
+      { key: "RESEND_WEBHOOK_SECRET", label: "Webhook signing secret", kind: "secret", placeholder: "whsec_…", help: "resend.com → Webhooks → add the address shown below, then paste its signing secret. Admins are told about bounces and spam complaints.", link: "https://resend.com/webhooks" },
       { key: "NOTIFY_EMAIL", label: "Email notifications to your team", kind: "switch", help: "Each person gets their new notifications (task reminders, invoice approvals and so on) by email, checked every 15 minutes." },
     ],
   },
@@ -47,7 +49,7 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
     title: "Billing emails and CRM link",
     description: "Emails to clients when an invoice is generated or paid, and the push of invoices to crm.gexart.com.",
     fields: [
-      { key: "BILLING_EMAIL_PROVIDER", label: "Email provider", kind: "text", placeholder: "gmail", help: "gmail (a connected mailbox such as tech.gexart@gmail.com), brevo, resend, or off. Leave empty to try gmail, then brevo, then resend." },
+      { key: "BILLING_EMAIL_PROVIDER", label: "Email provider", kind: "text", placeholder: "resend", help: "gmail (a connected mailbox such as tech.gexart@gmail.com), brevo, resend, or off. Leave empty to use Resend first, then gmail, then brevo if Resend is not set up or refuses." },
       { key: "BILLING_EMAIL_AUTO", label: "Email clients automatically", kind: "text", placeholder: "on", help: "on = email the client when an invoice is generated and when a payment is recorded. off = only when you press Email client." },
       { key: "AGENCY_CRM_HOOK_URL", label: "CRM invoice webhook address", kind: "secret", placeholder: "https://crm.gexart.com/api/hook/invoice/…", help: "From crm.gexart.com → Settings → Invoice sync. The client must already exist there (matched by email, name or phone)." },
       { key: "AGENCY_CRM_PUSH", label: "Push invoices to the CRM automatically", kind: "text", placeholder: "on", help: "on = send every new invoice, payment and cancellation. off = only when you press Send to CRM." },

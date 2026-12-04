@@ -22,6 +22,7 @@ interface ConfigData {
   values: Value[];
   encryption: "worker_secret" | "database_key";
   brevo_webhook_url: string | null;
+  resend_webhook_url: string;
 }
 type Test = { state: "running" | "ok" | "error"; message?: string };
 
@@ -156,7 +157,14 @@ export function ConfigurationSettings() {
                 />
               ))}
             </div>
-            {s.id === "resend" && <ResendTest ready={["RESEND_API_KEY", "RESEND_SENDER_EMAIL"].every((k) => values.get(k)?.source !== "none")} unsaved={dirty > 0} />}
+            {s.id === "resend" && <ResendTest ready={values.get("RESEND_API_KEY")?.source !== "none"} unsaved={dirty > 0} />}
+            {s.id === "resend" && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3 text-xs">
+                <span className="font-medium">Resend webhook address</span>
+                <code className="min-w-0 flex-1 truncate rounded border border-line bg-white px-2 py-1">{data.resend_webhook_url}</code>
+                <CopyButton text={data.resend_webhook_url} label="Copy URL" />
+              </div>
+            )}
             {s.id === "email" && data.brevo_webhook_url && (
               <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3 text-xs">
                 <span className="font-medium">Brevo webhook URL</span>
@@ -288,7 +296,7 @@ function ResendTest({ ready, unsaved }: { ready: boolean; unsaved: boolean }) {
       <label htmlFor="resend-test" className="w-full font-medium sm:w-auto">Send a test to</label>
       <input id="resend-test" type="email" className="input h-9 min-w-0 flex-1" value={to} onChange={(e) => setTo(e.target.value)} />
       <Button size="sm" className="h-9" loading={send.isPending} disabled={!ready || unsaved || !to.trim()} onClick={() => send.mutate()}>Send test email</Button>
-      {(!ready || unsaved) && <span className="w-full text-muted">{unsaved ? "Save your changes first." : "Add the API key and sender email, then save."}</span>}
+      {(!ready || unsaved) && <span className="w-full text-muted">{unsaved ? "Save your changes first." : "Add the API key, then save."}</span>}
     </div>
   );
 }

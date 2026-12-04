@@ -24,6 +24,8 @@ export interface Env {
   RESEND_API_KEY?: string;
   RESEND_SENDER_EMAIL?: string;
   RESEND_SENDER_NAME?: string;
+  RESEND_WEBHOOK_SECRET?: string;
+  RESEND_REPLY_TO?: string;
   /** "on" emails staff their new notifications through Resend. */
   NOTIFY_EMAIL?: string;
   AGENCY_CRM_HOOK_URL?: string;

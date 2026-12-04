@@ -1,3 +1,4 @@
+import { tdsRate } from '../services/tds-label';
 import { Hono } from 'hono';
 import { approvalGate, discountBp, type GateLine } from '../services/approval-gate';
 import { locate } from './location';
@@ -221,8 +222,9 @@ salesRoutes.post('/invoices/:id/tds', async (c) => {
   if (!inv || (ownOnly && inv.created_by_id !== ownOnly)) return c.json({ error: 'Invoice not found' }, 404);
   if (inv.status === 'CANCELLED') return c.json({ error: 'This invoice is cancelled' }, 400);
   const taxable = (inv.subtotal_paise ?? 0) - (inv.discount_paise ?? 0);
-  const rate = parsed.data.ratePercent ?? TDS_RATES[parsed.data.section] ?? 0;
-  const amount = parsed.data.amountPaise ?? Math.round((taxable * rate) / 100);
+  const chosen = parsed.data.ratePercent ?? TDS_RATES[parsed.data.section] ?? 0;
+  const amount = parsed.data.amountPaise ?? Math.round((taxable * chosen) / 100);
+  const rate = tdsRate(taxable, parsed.data.amountPaise, chosen);
   if (!(amount > 0)) return c.json({ error: 'TDS amount must be above zero' }, 400);
   if (amount > inv.balance_amount_paise) return c.json({ error: 'TDS is more than the balance still due on this invoice' }, 400);
   try {

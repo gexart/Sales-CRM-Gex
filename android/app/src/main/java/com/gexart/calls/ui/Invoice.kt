@@ -87,6 +87,9 @@ private fun splitNumber(value: String): Triple<String, String, String> {
     return Triple(m.groupValues[1], m.groupValues[2], m.groupValues[3])
 }
 
+/** Section and its usual rate; the same list the website offers. */
+private val TDS_SECTIONS = listOf("194J" to "10", "194C" to "2", "194H" to "5", "194I" to "10", "194Q" to "0.1", "194A" to "10", "194O" to "1", "OTHER" to "0")
+
 @Composable
 private fun NumberInput(value: String, onChange: (String) -> Unit) {
     // The three boxes keep their own text; they are only re-split when the value comes from outside.
@@ -150,6 +153,7 @@ fun InvoiceScreen(id: String) {
                         whatsApp(context, phone, text)
                     }) { Text("WhatsApp") }
                     if (!cancelled && balance > 0 && me.can("payment.receive")) FilledTonalButton(onClick = { open = "pay" }) { Text("Record payment") }
+                    if (!cancelled && balance > 0 && me.can("payment.receive")) FilledTonalButton(onClick = { open = "tds" }) { Text("TDS") }
                     if (me.can("invoice.edit")) OutlinedButton(onClick = { open = "number" }) { Text("Number & ref") }
                     if (me.can("invoice.edit")) OutlinedButton(onClick = { openWeb(context, "/billing/invoices/$id/edit") }) { Text("Edit") }
                     if (!cancelled && me.can("invoice.cancel")) OutlinedButton(onClick = { open = "cancel" }) { Text("Cancel") }
@@ -208,6 +212,27 @@ fun InvoiceScreen(id: String) {
                 Chips(listOf("UPI" to "UPI", "BANK" to "Bank", "CASH" to "Cash", "CHEQUE" to "Cheque", "CARD" to "Card"), mode, { mode = it })
                 DateField("Received on", date, { date = it })
                 Field("UTR / cheque number (optional)", utr, { utr = it }, caps = true)
+            }
+        }
+        "tds" -> {
+            var section by remember { mutableStateOf("194J") }
+            var rate by remember { mutableStateOf("10") }
+            var exact by remember { mutableStateOf("") }
+            val taxable = inv.optLong("subtotal_paise") - inv.optLong("discount_paise")
+            val typed = exact.isNotBlank()
+            val tds = if (typed) toPaise(exact) else Math.round(taxable * (rate.toDoubleOrNull() ?: 0.0) / 100)
+            val due = inv.optLong("balance_amount_paise")
+            FormDialog("TDS deducted by customer", "Record TDS", action.busy, tds > 0 && tds <= due, close, {
+                action.run {
+                    val body = if (typed) json("section" to section, "amountPaise" to tds) else json("section" to section, "ratePercent" to rate.toDouble())
+                    Api.post("$path/tds", body)
+                    saved()
+                }
+            }) {
+                Chips(TDS_SECTIONS.map { it.first to it.first }, section, { chosen -> section = chosen; rate = TDS_SECTIONS.first { it.first == chosen }.second; exact = "" })
+                Field("Rate %", rate, { rate = it; exact = "" }, keyboard = KeyboardType.Decimal)
+                Field("Or exact amount (₹)", exact, { exact = it }, keyboard = KeyboardType.Decimal)
+                Text("TDS ${money(tds)} on ${money(taxable)} taxable · ${money(due)} due" + if (tds > due) ". TDS cannot be more than the balance." else "", fontSize = 12.5.sp, color = if (tds > due) Bad else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         "number" -> {
