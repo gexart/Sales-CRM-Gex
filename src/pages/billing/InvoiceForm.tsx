@@ -9,6 +9,7 @@ import { access, addDays, bill, errMsg, inr, today, useBillingAccess } from "../
 import { hasDigits } from "../../lib/contact-links";
 import { getAutoWhatsApp, invoiceMessage, openWhatsApp, setAutoWhatsApp } from "../../lib/invoice-share";
 import { newRef, queueInvoiceRequest } from "../../lib/offline-queue";
+import { reminderSchedule } from "../../../shared/billing/reminder";
 import { LineEditor, PartyPicker, blankLine, rupeesToPaise, totalsOf, type Line, type Party } from "./parts";
 import { SavedText } from "./saved-text";
 import { BillNumberInput } from "./bill-number";
@@ -44,6 +45,7 @@ export function NewInvoicePage() {
   const [splits, setSplits] = useState<{ amt: string; mode: string }[]>([]);
   const [autoWa, setAutoWa] = useState(getAutoWhatsApp);
   const [notify, setNotify] = useState<boolean | null>(null); // null = follow the company setting
+  const [remind, setRemind] = useState<boolean | null>(null); // null = follow the company setting
   const [ref] = useState(newRef);
   const [draftId, setDraftId] = useState<string | null>(sp.get("draft"));
   const [loadedDefaults, setLoadedDefaults] = useState(false);
@@ -118,6 +120,7 @@ export function NewInvoicePage() {
     paymentDate: firstPaid > 0 && payDate ? payDate : undefined,
     paymentReference: firstPaid > 0 && payUtr.trim() ? payUtr.trim() : undefined,
     notifyCustomer: editId ? undefined : (notify ?? undefined),
+    autoRemind: editId ? undefined : (remind ?? undefined),
   });
   const formState = () => ({ party, inv, due, lines, extra, extraPct, roundOff, notes, terms, bank, signatory, reference });
 
@@ -129,7 +132,7 @@ export function NewInvoicePage() {
     const i = r.invoice;
     toast("success", `Invoice ${i?.invoiceNo ?? ""} created`);
     // Further payments of a split payment are recorded against the new invoice.
-    if (i?.id) for (const sp of splits) if (rupeesToPaise(sp.amt) > 0 && !paidFull) bill.post(`/sales/invoices/${i.id}/payments`, { amountPaise: rupeesToPaise(sp.amt), paymentMode: sp.mode, branchId: i.branchId, date: inv }).catch((e) => toast("error", errMsg(e)));
+    if (i?.id) for (const sp of splits) if (rupeesToPaise(sp.amt) > 0 && !paidFull) bill.post(`/sales/invoices/${i.id}/payments`, { amountPaise: rupeesToPaise(sp.amt), paymentMode: sp.mode, branchId: i.branchId, date: inv, notifyCustomer: notify === false ? false : undefined }).catch((e) => toast("error", errMsg(e)));
     if (print && i?.id) window.open(`/api/v1/billing/sales/invoices/${i.id}/pdf?inline=1`, "_blank", "noopener");
     else if (autoWa && party && hasDigits(party.phone ?? "")) openWhatsApp(party.phone!, invoiceMessage({ party: party.name, invoiceNo: i?.invoiceNo, totalPaise: i?.totalPaise ?? i?.total_paise ?? total, balancePaise: Math.max(0, total - paidPaise), dueDate: due, token: i?.shareToken ?? r.shareToken }));
     nav(`/billing/invoices/${i?.id}`);
@@ -245,6 +248,12 @@ export function NewInvoicePage() {
               <label className="flex min-h-9 cursor-pointer items-start gap-2.5 text-[13px]">
                 <input type="checkbox" className="mt-0.5 size-4" checked={notify ?? settings.data?.emailInvoiceAuto ?? true} onChange={(e) => setNotify(e.target.checked)} />
                 <span>Email the invoice to the customer{party && !party.email &&<span className="block text-xs text-amber-700 dark:text-amber-300">This customer has no email address saved</span>}</span>
+              </label>
+            )}
+            {!editId && S?.reminders.enabled !== false && (
+              <label className="flex min-h-9 cursor-pointer items-start gap-2.5 text-[13px]">
+                <input type="checkbox" className="mt-0.5 size-4" checked={remind ?? S?.reminders.autoEmail ?? false} onChange={(e) => setRemind(e.target.checked)} />
+                <span>Send payment reminders automatically<span className="block text-xs text-muted">{S ? `Email ${reminderSchedule(S.reminders.daysBefore, S.reminders.daysAfter)}, until it is paid` : "Email before and after the due date, until it is paid"}</span></span>
               </label>
             )}
             {direct && !editId && <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[13px]"><input type="checkbox" className="size-4" checked={autoWa} onChange={(e) => (setAutoWa(e.target.checked), setAutoWhatsApp(e.target.checked))} />Open WhatsApp with the invoice after saving</label>}

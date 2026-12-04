@@ -119,6 +119,7 @@ fun InvoiceScreen(id: String) {
     val remote = rememberRemote("/billing/sales/invoices/$id")
     val inv = remote.data?.optJSONObject("invoice")
     val path = "/billing/sales/invoices/$id"
+    val reminders = rememberRemote("$path/reminders")
     suspend fun pdf(): File = Api.download(context, "$path/pdf", "${inv!!.str("invoice_no")}.pdf")
 
     Page(inv?.str("invoice_no") ?: "Invoice", { nav.popBackStack() }) { pad ->
@@ -162,6 +163,21 @@ fun InvoiceScreen(id: String) {
                     if (me.can("invoice.delete")) OutlinedButton(onClick = { open = "delete" }) { Text("Delete", color = Bad) }
                 }
             }
+            val auto = reminders.data
+            if (auto != null && !cancelled && balance > 0) item {
+                val on = auto.optBoolean("on")
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Notify the client automatically", fontWeight = FontWeight.SemiBold)
+                            Text(if (auto.optBoolean("available")) "Email reminders ${auto.str("schedule")}, until it is paid." else "Reminders are switched off in Billing settings.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (on && auto.str("next").isNotBlank()) Text("Next reminder: ${day(auto.str("next"))}", fontSize = 12.sp, color = Good)
+                            if (on && auto.str("email").isBlank()) Text("This customer has no email address saved", fontSize = 12.sp, color = Warn)
+                        }
+                        Switch(on, { wanted -> action.run { Api.put("$path/reminders", json("on" to wanted)); reminders.reload() } }, enabled = auto.optBoolean("available") && !action.busy)
+                    }
+                }
+            }
             item { Section("Items") }
             items(i.list("lines")) { l ->
                 val qty = (l.optLong("quantity_thousandths") / 1000.0).toString().removeSuffix(".0")
@@ -186,6 +202,7 @@ fun InvoiceScreen(id: String) {
                     ItemRow(money(p.optLong("amount_paise")), listOf(p.str("payment_no"), p.str("mode"), day(p.str("date")), p.str("reference_no")).filter { it.isNotBlank() }.joinToString(" · ")) {
                         Column {
                             TextButton(onClick = { action.run { view(context, Api.download(context, "/billing/payments/${p.str("id")}/receipt", "${p.str("payment_no")}.pdf")) } }) { Text("Receipt") }
+                            if (!cancelled) TextButton(onClick = { payment = p; open = "mailReceipt" }) { Text("Email") }
                             if (me.can("payment.remove")) TextButton(onClick = { payment = p; open = "removePayment" }) { Text("Remove", color = Bad) }
                         }
                     }
@@ -204,9 +221,12 @@ fun InvoiceScreen(id: String) {
             var mode by remember { mutableStateOf("UPI") }
             var date by remember { mutableStateOf(today()) }
             var utr by remember { mutableStateOf("") }
+            var receipt by remember { mutableStateOf<Boolean?>(null) } // null = the company setting
+            val prefs = rememberRemote(if (me.can("settings.view")) "/billing/settings/billing" else null)
+            val emailIt = receipt ?: prefs.data?.optBoolean("emailInvoiceAuto", true) ?: true
             FormDialog("Record payment", "Save", action.busy, toPaise(amount) > 0, close, {
                 action.run {
-                    Api.post("$path/payments", json("amountPaise" to toPaise(amount), "paymentMode" to mode, "branchId" to inv.str("branch_id"), "date" to date, "referenceNo" to utr.trim().ifBlank { null }))
+                    Api.post("$path/payments", json("amountPaise" to toPaise(amount), "paymentMode" to mode, "branchId" to inv.str("branch_id"), "date" to date, "referenceNo" to utr.trim().ifBlank { null }, "notifyCustomer" to receipt))
                     saved()
                 }
             }) {
@@ -214,6 +234,13 @@ fun InvoiceScreen(id: String) {
                 Chips(listOf("UPI" to "UPI", "BANK" to "Bank", "CASH" to "Cash", "CHEQUE" to "Cheque", "CARD" to "Card"), mode, { mode = it })
                 DateField("Received on", date, { date = it })
                 Field("UTR / cheque number (optional)", utr, { utr = it }, caps = true)
+                Row(Modifier.fillMaxWidth().clickable { receipt = !emailIt }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Email the receipt to the customer", fontWeight = FontWeight.Medium)
+                        Text(inv.str("party_email").ifBlank { "Sent only if the customer has an email saved" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(emailIt, { receipt = it })
+                }
             }
         }
         "tds" -> {
@@ -294,6 +321,20 @@ fun InvoiceScreen(id: String) {
                 Field("Reason", reason, { reason = it })
             }
         }
+        "mailReceipt" -> {
+            val p = payment ?: return
+            var to by remember { mutableStateOf(inv.str("party_email")) }
+            FormDialog("Email the receipt", "Send email", action.busy, to.contains("@"), close, {
+                action.run {
+                    Api.post("$path/payments/${p.str("id")}/email", json("to" to to.trim()))
+                    toast(context, "Receipt emailed")
+                    open = ""
+                }
+            }) {
+                Text("${money(p.optLong("amount_paise"))} received on ${day(p.str("date"))}.")
+                Field("Send to", to, { to = it }, keyboard = KeyboardType.Email)
+            }
+        }
         "removePayment" -> {
             var reason by remember { mutableStateOf("") }
             val p = payment ?: return
@@ -366,6 +407,7 @@ fun InvoiceNew(partyId: String?) {
     var terms by remember { mutableStateOf("") }
     var defaultsDone by remember { mutableStateOf(false) }
     var notify by remember { mutableStateOf<Boolean?>(null) } // null = the company setting
+    var remind by remember { mutableStateOf<Boolean?>(null) } // null = the company setting
     var picking by remember { mutableStateOf("") }
 
     // The company's defaults (credit days, notes, terms, bank, signatory), applied once.
@@ -411,6 +453,7 @@ fun InvoiceNew(partyId: String?) {
             "invoiceNo" to number?.trim()?.takeIf { it.isNotBlank() && it != nextNumber }, "reference" to reference.trim().ifBlank { null },
             "paymentReference" to utr.trim().takeIf { paid > 0 && it.isNotBlank() },
             "notifyCustomer" to notify,
+            "autoRemind" to remind,
         )
     }
 
@@ -481,6 +524,14 @@ fun InvoiceNew(partyId: String?) {
                     if (party != null && party?.str("email").isNullOrBlank()) Text("This customer has no email address saved", fontSize = 12.sp, color = Warn)
                 }
                 Switch(emailIt, { notify = it })
+            }
+            val reminding = remind ?: prefs?.optJSONObject("reminders")?.optBoolean("autoEmail", false) ?: false
+            Row(Modifier.fillMaxWidth().clickable { remind = !reminding }, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Send payment reminders automatically", fontWeight = FontWeight.Medium)
+                    Text("Before and after the due date, until it is paid", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(reminding, { remind = it })
             }
             TextButton(onClick = { openWeb(context, "/billing/invoices/new") }) { Text("Need extra discount, split payment or drafts? Open the full form") }
         }

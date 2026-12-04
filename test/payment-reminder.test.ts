@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillReminder, istDay, reminderDueDates } from "../shared/billing/reminder";
+import { fillReminder, istDay, nextReminderDay, reminderDueDates, reminderSchedule } from "../shared/billing/reminder";
 import { emailsOnCreate, invoiceEmail } from "../worker/billing/notify";
 import { runPaymentReminders } from "../worker/billing/reminders";
 import type { Env } from "../worker/env";
@@ -37,14 +37,41 @@ describe("payment reminders", () => {
     expect(emailsOnCreate({} as Env, false)).toBe(false);
   });
 
-  const env = (reminders: object, asked: string[][]) =>
+  const env = (reminders: object, asked: string[][], chosen: object[] = []) =>
     ({
+      DB: { prepare: () => ({ all: async () => ({ results: chosen }) }) },
       BILLING_DO: {
         idFromName: () => "id",
         get: () => ({ getAllSettings: async () => ({ billing_settings: { reminders } }), invoicesDueForReminder: async (d: string[]) => (asked.push(d), []) }),
       },
     }) as unknown as Env;
   const morning = new Date("2026-12-04T05:30:00Z"); // 11:00 in India
+
+  it("describes the schedule and finds the next day", () => {
+    expect(reminderSchedule([3, 0], [1, 7, 15])).toBe("3 days before, on the due date, 1, 7 and 15 days after");
+    expect(nextReminderDay("2026-12-04", "2026-12-04", [3], [1, 7])).toBe("2026-12-05");
+    expect(nextReminderDay("2026-12-30", "2026-12-04", [3], [1, 7])).toBeNull();
+  });
+
+  it("makes a presentable page with the amount, status and one button", () => {
+    const m = invoiceEmail({ ...base, today: "2026-12-04", date: "2026-11-20", origin: "https://one.gexart.com" });
+    expect(m.html).toContain("Overdue by 3 days");
+    expect(m.html).toContain("View and pay invoice");
+    expect(m.html).toContain("https://one.gexart.com/apple-touch-icon.png");
+  });
+
+  it("writes a receipt for a payment", () => {
+    const m = invoiceEmail({ ...base, kind: "payment", paidPaise: 60000, today: "2026-12-04" });
+    expect(m.subject).toBe("Payment received for GX/1");
+    expect(m.html).toContain("Amount received");
+    expect(m.text).toContain("Rs. 600.00");
+  });
+
+  it("checks invoices switched on one by one while the company setting is off", async () => {
+    const asked: string[][] = [];
+    await runPaymentReminders(env({}, asked, [{ invoice_id: "x", enabled: 1 }]), morning);
+    expect(asked).toHaveLength(1);
+  });
 
   it("sends nothing until it is switched on, or outside 10:00 to 19:00 India time", async () => {
     const asked: string[][] = [];
@@ -53,6 +80,6 @@ describe("payment reminders", () => {
     await runPaymentReminders(env({ autoEmail: true }, asked), new Date("2026-12-04T20:00:00Z"));
     expect(asked).toEqual([]);
     await runPaymentReminders(env({ autoEmail: true }, asked), morning);
-    expect(asked).toEqual([["2026-12-07", "2026-12-03", "2026-11-27", "2026-11-19"]]);
+    expect(asked).toEqual([["2026-12-07", "2026-12-04", "2026-12-03", "2026-11-27", "2026-11-19"]]);
   });
 });

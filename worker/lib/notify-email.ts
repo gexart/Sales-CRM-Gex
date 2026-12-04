@@ -1,6 +1,7 @@
 // Emails each person their new in-app notifications through Resend: one message per person per run (every 15 minutes).
 import type { Env } from "../env";
 import { escapeHtml } from "../../shared/templating";
+import { emailShell, para } from "./email-template";
 import { resendBatch, resendConfigured, type ResendMessage } from "./resend";
 
 /** Where the last run got to, as "created_at|id". Kept in app_settings; not an admin setting. */
@@ -24,9 +25,8 @@ export function digests(notes: PendingNote[], appName: string, appUrl: string): 
     const first = list[0]!.name.split(/\s+/)[0] || list[0]!.name;
     const subject = list.length === 1 ? list[0]!.title : `${list.length} new notifications from ${appName}`;
     const text = `Hi ${first},\n\n${list.map((n) => `- ${n.title}${n.body ? `: ${n.body}` : ""}`).join("\n")}${appUrl ? `\n\nOpen ${appName}: ${appUrl}` : ""}`;
-    const items = list.map((n) => `<li style="margin:0 0 10px"><b>${escapeHtml(n.title)}</b>${n.body ? `<br><span style="color:#6b7686">${escapeHtml(n.body)}</span>` : ""}</li>`).join("");
-    const button = appUrl ? `<p><a href="${escapeHtml(appUrl)}" style="display:inline-block;background:#F47A20;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600">Open ${escapeHtml(appName)}</a></p>` : "";
-    const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#141E2E;max-width:520px"><p>Hi ${escapeHtml(first)},</p><ul style="padding-left:18px">${items}</ul>${button}</div>`;
+    const items = list.map((n) => `<div style="margin:0 0 10px;padding:13px 16px;border:1px solid #E6E9F0;border-left:4px solid #F47A20;border-radius:10px"><b>${escapeHtml(n.title)}</b>${n.body ? `<br><span style="color:#6b7686">${escapeHtml(n.body)}</span>` : ""}</div>`).join("");
+    const html = emailShell({ brand: appName, heading: list.length === 1 ? "You have a new notification" : `You have ${list.length} new notifications`, preheader: subject, bodyHtml: para(`Hi ${escapeHtml(first)},`) + items, cta: appUrl ? { label: `Open ${appName}`, url: appUrl } : undefined, origin: appUrl, footer: [`Sent to you because you use ${appName}.`] });
     return { to: email, subject: subject.slice(0, 200), html, text };
   });
 }

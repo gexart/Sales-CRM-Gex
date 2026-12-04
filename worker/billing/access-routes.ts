@@ -7,6 +7,7 @@ import { PERMISSIONS, SYSTEM_ROLES, hasPermission, isPermission, type EffectiveA
 import { ensureSystemRoles, loadAccess, recordAudit } from "./access";
 import { createInvoiceSchema } from "./routes/sales";
 import { emailInvoiceEvent, emailsOnCreate, pushInvoiceToCrm } from "./notify";
+import { setInvoiceReminders } from "./reminders";
 
 /**
  * /api/v1/billing-access/* — who may do what in billing: roles, assignments, invoice approvals, audit log.
@@ -216,6 +217,7 @@ billingAccessRoutes.post("/approvals/:id/approve", async (c) => {
     const inv = result?.invoice ?? result;
     // Same follow-ups as a directly created invoice: email the client and tell the agency CRM.
     if (inv?.id) {
+      if (data.autoRemind !== undefined) await setInvoiceReminders(c.env.DB, inv.id, data.autoRemind, String(row.requested_by));
       const origin = c.env.APP_URL || new URL(c.req.url).origin;
       if (emailsOnCreate(c.env, data.notifyCustomer)) c.executionCtx.waitUntil(emailInvoiceEvent(c.env, stub, inv.id, "invoice", origin));
       if (String(c.env.AGENCY_CRM_PUSH || "on").toLowerCase() !== "off" && c.env.AGENCY_CRM_HOOK_URL) c.executionCtx.waitUntil(pushInvoiceToCrm(c.env, stub, inv.id, origin, "invoice.created"));

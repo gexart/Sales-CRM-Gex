@@ -83,7 +83,7 @@ export const billingSettingsSchema = z.object({
       enabled: z.boolean().default(true),
       /** Email customers by itself on those days. Off until someone switches it on. */
       autoEmail: z.boolean().default(false),
-      daysBefore: z.array(z.number().int().min(0).max(60)).max(5).default([3]),
+      daysBefore: z.array(z.number().int().min(0).max(60)).max(5).default([3, 0]), // 0 = on the due date
       daysAfter: z.array(z.number().int().min(1).max(180)).max(5).default([1, 7, 15]),
       message: z
         .string()

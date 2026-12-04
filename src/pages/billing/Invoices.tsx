@@ -9,6 +9,7 @@ import { date as fmtDate } from "../../lib/format";
 import { telHref, hasDigits } from "../../lib/contact-links";
 import { invoiceLink, invoiceMessage, openWhatsApp, reminderMessage } from "../../lib/invoice-share";
 import { fillReminder } from "../../../shared/billing/reminder";
+import { AutoReminders } from "./auto-reminders";
 import { INVOICE_STATUS_TONE, access, bill, errMsg, fileUrl, inr, today, useBillingAccess } from "../../lib/billing";
 import { rupeesToPaise } from "./parts";
 import { Attachments } from "./Attachments";
@@ -139,6 +140,8 @@ export function InvoiceDetailPage() {
   const [pmode, setPmode] = useState("UPI");
   const [pdate, setPdate] = useState(today());
   const [putr, setPutr] = useState("");
+  const [receiptMail, setReceiptMail] = useState<boolean | null>(null); // null = follow the company setting
+  const [mailPay, setMailPay] = useState<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const [reason, setReason] = useState("");
   const [cn, setCn] = useState(false);
   const [mailOpen, setMailOpen] = useState(false);
@@ -149,15 +152,15 @@ export function InvoiceDetailPage() {
   const [repEnd, setRepEnd] = useState("");
   const [mailTo, setMailTo] = useState("");
   const [remind, setRemind] = useState(false);
-  const billing = useQuery({ queryKey: ["billing-settings"], queryFn: () => bill.get("/settings/billing"), staleTime: 60_000, enabled: remind });
+  const billing = useQuery({ queryKey: ["billing-settings"], queryFn: () => bill.get("/settings/billing"), staleTime: 60_000, enabled: remind || pay });
   const [cnReason, setCnReason] = useState("");
   const [cnAmt, setCnAmt] = useState("");
   const q = useQuery({ queryKey: ["billing-invoice", id], queryFn: () => bill.get(`/sales/invoices/${id}`) });
   const inv = q.data?.invoice;
   const refresh = () => (qc.invalidateQueries({ queryKey: ["billing-invoice", id] }), qc.invalidateQueries({ queryKey: ["billing-invoices"] }));
   const payM = useMutation({
-    mutationFn: () => bill.post(`/sales/invoices/${id}/payments`, { amountPaise: rupeesToPaise(amt), paymentMode: pmode, branchId: inv.branch_id, date: pdate, referenceNo: putr.trim() || undefined }),
-    onSuccess: () => (toast("success", "Payment recorded"), setPay(false), setAmt(""), setPutr(""), setPdate(today()), refresh()),
+    mutationFn: () => bill.post(`/sales/invoices/${id}/payments`, { amountPaise: rupeesToPaise(amt), paymentMode: pmode, branchId: inv.branch_id, date: pdate, referenceNo: putr.trim() || undefined, notifyCustomer: receiptMail ?? undefined }),
+    onSuccess: () => (toast("success", "Payment recorded"), setPay(false), setAmt(""), setPutr(""), setPdate(today()), setReceiptMail(null), refresh()),
     onError: (e) => toast("error", errMsg(e)),
   });
   const cancelM = useMutation({
@@ -193,6 +196,11 @@ export function InvoiceDetailPage() {
   const remindM = useMutation({
     mutationFn: () => bill.post(`/sales/invoices/${id}/email`, { kind: "reminder", to: mailTo || undefined }),
     onSuccess: () => (toast("success", "Reminder emailed"), setRemind(false)),
+    onError: (e) => toast("error", errMsg(e)),
+  });
+  const receiptM = useMutation({
+    mutationFn: () => bill.post(`/sales/invoices/${id}/payments/${mailPay.id}/email`, { to: mailTo || undefined }),
+    onSuccess: () => (toast("success", "Receipt emailed"), setMailPay(null)),
     onError: (e) => toast("error", errMsg(e)),
   });
   const repM = useMutation({
@@ -236,6 +244,7 @@ export function InvoiceDetailPage() {
             <div className="text-right text-xs text-muted"><div>Date {fmtDate(inv.date)}</div><div>Due {fmtDate(inv.due_date)}</div>{inv.reference_no && <div className="mt-0.5 font-medium text-ink">Ref {inv.reference_no}</div>}</div>
           </div>
         </Card>
+        {open && <AutoReminders invoiceId={inv.id} />}
         <Card className="divide-y divide-line">
           {inv.lines.map((l: any) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
             <div key={l.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
@@ -260,6 +269,7 @@ export function InvoiceDetailPage() {
               <div key={p.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
                 <div className="min-w-0"><div className="font-medium">{inr(p.amount_paise)} <span className="font-normal text-muted">· {p.mode}</span></div><div className="text-xs text-muted">{p.payment_no} · {fmtDate(p.date)}</div></div>
                 <div className="flex shrink-0 items-center gap-1"><Button size="sm" variant="ghost" onClick={() => window.open(`/api/v1/billing/payments/${p.id}/receipt?inline=1&name=${encodeURIComponent(p.payment_no)}`, "_blank", "noopener")}>Receipt</Button>
+                {inv.status !== "CANCELLED" && <Button size="sm" variant="ghost" icon={Mail} onClick={() => (setMailTo(inv.party_email ?? ""), setMailPay(p))}>Email</Button>}
                 {can("payment.remove") && <Button size="sm" variant="ghost" icon={Trash2} onClick={() => (setReason(""), setRmPay(p))}>Remove</Button>}</div>
               </div>
             ))}
@@ -276,6 +286,16 @@ export function InvoiceDetailPage() {
             <Field label="Mode"><Select value={pmode} onChange={(e) => setPmode(e.target.value)} options={["UPI", "CASH", "BANK", "CARD", "NET_BANKING", "CHEQUE"].map((v) => ({ value: v, label: v.replace("_", " ") }))} /></Field>
           </div>
           <Field label="UTR / transaction no. (optional)" help="For UPI or bank transfers. For a cheque, the cheque number."><input className="input" value={putr} maxLength={60} onChange={(e) => setPutr(e.target.value)} placeholder="e.g. 412345678901" /></Field>
+          <label className="flex min-h-9 cursor-pointer items-start gap-2.5 text-[13px]">
+            <input type="checkbox" className="mt-0.5 size-4" checked={receiptMail ?? billing.data?.emailInvoiceAuto ?? true} onChange={(e) => setReceiptMail(e.target.checked)} />
+            <span>Email the receipt to the customer<span className="block text-xs text-muted">{inv.party_email ? `To ${inv.party_email}` : "Sent only if this customer has an email address saved"}</span></span>
+          </label>
+        </div>
+      </Dialog>
+      <Dialog open={!!mailPay} onClose={() => setMailPay(null)} title="Email the receipt" footer={<><Button onClick={() => setMailPay(null)}>Cancel</Button><Button variant="primary" icon={Mail} loading={receiptM.isPending} disabled={!/^\S+@\S+\.\S+$/.test(mailTo)} onClick={() => receiptM.mutate()}>Send email</Button></>}>
+        <div className="space-y-3">
+          <p className="text-[13px] text-muted">{mailPay && `${inr(mailPay.amount_paise)} received on ${fmtDate(mailPay.date)} (${mailPay.payment_no}).`}</p>
+          <Field label="Send to"><input className="input" type="email" inputMode="email" autoFocus value={mailTo} onChange={(e) => setMailTo(e.target.value)} placeholder="client@company.com" /></Field>
         </div>
       </Dialog>
       <TdsDialog open={tds} onClose={() => setTds(false)} kind="sale" path={`/sales/invoices/${inv.id}/tds`} taxablePaise={inv.subtotal_paise - inv.discount_paise} duePaise={inv.balance_amount_paise} onDone={refresh} />

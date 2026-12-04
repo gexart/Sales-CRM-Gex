@@ -3,6 +3,7 @@
 import type { Env } from "../env";
 import { escapeHtml } from "../../shared/templating";
 import { labelOf, ROLES } from "../../shared/enums";
+import { emailShell } from "./email-template";
 import { brevoSend } from "./providers";
 import { resendConfigured, resendSend } from "./resend";
 import { newId, now, sha256Hex } from "./util";
@@ -43,34 +44,9 @@ export async function issueLinkToken(db: D1Database, userId: string, purpose: "w
 }
 
 // ─── Branded template ───
-const NAVY = "#141E2E";
-const ORANGE = "#F47A20";
-
 function shell(o: { preheader: string; heading: string; bodyHtml: string; cta?: { label: string; url: string }; footnote?: string; appName: string }) {
-  const cta = o.cta
-    ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 8px"><tr><td style="border-radius:8px;background:${ORANGE}">
-         <a href="${escapeHtml(o.cta.url)}" style="display:inline-block;padding:13px 28px;font:600 15px/1 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#ffffff;text-decoration:none;border-radius:8px">${escapeHtml(o.cta.label)}</a>
-       </td></tr></table>
-       <p style="margin:14px 0 0;font:12px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#6b7686">Button not working? Paste this link into your browser:<br><a href="${escapeHtml(o.cta.url)}" style="color:#6b7686;word-break:break-all">${escapeHtml(o.cta.url)}</a></p>`
-    : "";
-  return `<!doctype html><html><body style="margin:0;padding:0;background:#f3f4f7">
-<span style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(o.preheader)}</span>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f3f4f7"><tr><td align="center" style="padding:32px 16px">
-  <table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(20,30,46,.08)">
-    <tr><td style="background:${NAVY};padding:26px 32px">
-      <span style="font:700 22px/1 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#ffffff;letter-spacing:.2px">${escapeHtml(o.appName)}</span>
-      <div style="height:3px;width:34px;background:${ORANGE};margin-top:12px"></div>
-    </td></tr>
-    <tr><td style="padding:34px 32px 30px;font:15px/1.65 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#243044">
-      <h1 style="margin:0 0 14px;font:700 22px/1.3 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:${NAVY}">${escapeHtml(o.heading)}</h1>
-      ${o.bodyHtml}
-      ${cta}
-    </td></tr>
-    <tr><td style="padding:18px 32px 26px;border-top:1px solid #e8eaf0;font:12px/1.6 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#8a93a3">
-      ${o.footnote ? `${escapeHtml(o.footnote)}<br>` : ""}This is an automated message from ${escapeHtml(o.appName)}. Please do not reply.
-    </td></tr>
-  </table>
-</td></tr></table></body></html>`;
+  const origin = o.cta ? new URL(o.cta.url).origin : "";
+  return emailShell({ brand: o.appName, heading: o.heading, preheader: o.preheader, bodyHtml: o.bodyHtml, cta: o.cta, origin, footer: [o.footnote ?? "", `This is an automated message from ${o.appName}. Please do not reply.`] });
 }
 
 const p = (s: string) => `<p style="margin:0 0 14px">${s}</p>`;

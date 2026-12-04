@@ -9,6 +9,7 @@ import { CONFIG_FIELDS, CONFIG_SECTIONS, checkConfigValue } from "../../shared/c
 import { now } from "../lib/util";
 import { setNotifyMark } from "../lib/notify-email";
 import { resendSend } from "../lib/resend";
+import { emailShell, para } from "../lib/email-template";
 
 export const configRoutes = new Hono<AppEnv>();
 configRoutes.use("*", requireRole("admin"));
@@ -96,7 +97,7 @@ configRoutes.post("/test-email", async (c) => {
   const to = (await parseJson(c, testSchema)).to ?? user.email;
   const app = c.env.APP_NAME || "Gexart One";
   try {
-    await resendSend(c.env, { to, subject: `Test email from ${app}`, text: `Resend is set up correctly for ${app}.`, html: `<p>Resend is set up correctly.</p>` });
+    await resendSend(c.env, { to, subject: `Test email from ${app}`, text: `Resend is set up correctly for ${app}.`, html: emailShell({ brand: app, heading: "Email is working", bodyHtml: para("Resend is set up correctly. Invoices, reminders and account emails will look like this."), origin: c.env.APP_URL || new URL(c.req.url).origin, footer: [`Test message from ${app}.`] }) });
   } catch (e) {
     throw new ApiError(400, "provider_error", e instanceof Error ? e.message.slice(0, 220) : "Resend did not accept the message");
   }

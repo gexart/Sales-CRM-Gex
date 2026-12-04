@@ -9,6 +9,8 @@ import { renderDocumentFile } from '../invoice-docs';
 import { emailInvoiceEvent, emailsOnCreate, pushInvoiceToCrm } from '../notify';
 import { renderThermalReceipt } from '../print-docs';
 import { normalizeBillingSettings } from '@billing/shared';
+import { reminderChoice, setInvoiceReminders } from '../reminders';
+import { istDay, nextReminderDay, reminderSchedule } from '../../../shared/billing/reminder';
 
 const TDS_RATES: Record<string, number> = { '194C': 2, '194J': 10, '194I': 10, '194H': 5, '194Q': 0.1, '194A': 10, '194O': 1 };
 const tdsSchema = z.object({
@@ -170,6 +172,8 @@ export const createInvoiceSchema = z.object({
   paymentReference: z.string().trim().max(60).optional(),
   /** Email the invoice to the customer now. Left out = the "Email clients automatically" setting. */
   notifyCustomer: z.boolean().optional(),
+  /** Automatic payment reminders for this invoice. Left out = the company setting. */
+  autoRemind: z.boolean().optional(),
 });
 
 salesRoutes.post('/invoices', async (c) => {
@@ -203,6 +207,7 @@ salesRoutes.post('/invoices', async (c) => {
     const origin = env.APP_URL || new URL(c.req.url).origin;
     const invId = result?.invoice?.id;
     if (invId) {
+      if (parsed.data.autoRemind !== undefined) await setInvoiceReminders(env.DB, invId, parsed.data.autoRemind, userId);
       const exec = (c as any).executionCtx;
       if (emailsOnCreate(env, parsed.data.notifyCustomer)) exec.waitUntil(emailInvoiceEvent(env, stub, invId, 'invoice', origin));
       if (String(env.AGENCY_CRM_PUSH || 'on').toLowerCase() !== 'off' && env.AGENCY_CRM_HOOK_URL) exec.waitUntil(pushInvoiceToCrm(env, stub, invId, origin, 'invoice.created'));
@@ -260,6 +265,49 @@ salesRoutes.post('/invoices/:id/email', async (c) => {
   return c.json({ ok: r.sent, ...r }, r.sent ? 200 : 502);
 });
 
+// Send (or send again) the email receipt for one payment already recorded.
+salesRoutes.post('/invoices/:id/payments/:paymentId/email', async (c) => {
+  const inv = await ownInvoice(c);
+  const paid = inv?.payments?.find((p: any) => p.id === c.req.param('paymentId'));
+  if (!paid) return c.json({ error: 'Payment not found' }, 404);
+  const body: any = await c.req.json().catch(() => ({}));
+  const env = c.env as any;
+  const r = await emailInvoiceEvent(env, c.get('businessStub'), inv.id, 'payment', env.APP_URL || new URL(c.req.url).origin, { to: body.to, paidPaise: paid.amount_paise });
+  return c.json({ ok: r.sent, ...r }, r.sent ? 200 : 502);
+});
+
+// Automatic reminders for one invoice: whether they are on, and when the next one goes.
+async function reminderState(c: any, inv: any) {
+  const stub = c.get('businessStub');
+  const { reminders } = normalizeBillingSettings((await stub.getAllSettings())?.billing_settings);
+  const on = reminders.enabled && ((await reminderChoice(c.env.DB, inv.id)) ?? reminders.autoEmail);
+  const party = inv.party_id ? await stub.getParty(inv.party_id) : null;
+  return {
+    on,
+    available: reminders.enabled,
+    email: String(party?.email || '').trim() || null,
+    schedule: reminderSchedule(reminders.daysBefore, reminders.daysAfter),
+    next: on && inv.due_date ? nextReminderDay(istDay(), inv.due_date, reminders.daysBefore, reminders.daysAfter) : null,
+  };
+}
+async function ownInvoice(c: any) {
+  const inv = await c.get('businessStub').getSalesInvoice(c.req.param('id'));
+  const ownOnly = c.get('ownOnlyUserId') as string | undefined;
+  return !inv || (ownOnly && inv.created_by_id !== ownOnly) ? null : inv;
+}
+salesRoutes.get('/invoices/:id/reminders', async (c) => {
+  const inv = await ownInvoice(c);
+  return inv ? c.json({ ok: true, ...(await reminderState(c, inv)) }) : c.json({ error: 'Invoice not found' }, 404);
+});
+salesRoutes.put('/invoices/:id/reminders', async (c) => {
+  const body = z.object({ on: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: 'Say whether reminders are on' }, 400);
+  const inv = await ownInvoice(c);
+  if (!inv) return c.json({ error: 'Invoice not found' }, 404);
+  await setInvoiceReminders((c.env as any).DB, inv.id, body.data.on, String(c.get('userId') ?? 'system'));
+  return c.json({ ok: true, ...(await reminderState(c, inv)) });
+});
+
 salesRoutes.post('/invoices/:id/crm', async (c) => {
   const stub = c.get('businessStub');
   const env = c.env as any;
@@ -292,6 +340,8 @@ const recordPaymentSchema = z.object({
   /** UTR / transaction or cheque number (optional) */
   referenceNo: z.string().trim().max(60).optional(),
   notes: z.string().optional(),
+  /** Email the receipt to the customer. Left out = the company setting. */
+  notifyCustomer: z.boolean().optional(),
 });
 
 salesRoutes.post('/invoices/:id/payments', async (c) => {
@@ -309,16 +359,18 @@ salesRoutes.post('/invoices/:id/payments', async (c) => {
 
   const userId = String(c.get('userId') ?? 'system');
 
+  const { notifyCustomer, ...payment } = parsed.data;
+
   try {
     const result = await stub.recordSalesPayment({
       invoiceId,
-      ...parsed.data,
+      ...payment,
       createdById: userId,
     });
     const env = c.env as any;
     const origin = env.APP_URL || new URL(c.req.url).origin;
     const exec = (c as any).executionCtx;
-    if (String(env.BILLING_EMAIL_AUTO || 'on').toLowerCase() !== 'off') exec.waitUntil(emailInvoiceEvent(env, stub, invoiceId, 'payment', origin, { paidPaise: parsed.data.amountPaise }));
+    if (emailsOnCreate(env, notifyCustomer)) exec.waitUntil(emailInvoiceEvent(env, stub, invoiceId, 'payment', origin, { paidPaise: parsed.data.amountPaise }));
     if (String(env.AGENCY_CRM_PUSH || 'on').toLowerCase() !== 'off' && env.AGENCY_CRM_HOOK_URL) exec.waitUntil(pushInvoiceToCrm(env, stub, invoiceId, origin, 'payment.received', undefined, { amountPaise: parsed.data.amountPaise, mode: parsed.data.paymentMode, date: parsed.data.date, ref: parsed.data.referenceNo }));
     return c.json({ ok: true, ...result });
   } catch (err: any) {
