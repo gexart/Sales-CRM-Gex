@@ -25,10 +25,10 @@ export function QuickParty({ open, onClose, onCreated, type = "CUSTOMER", name =
     onError: (e) => toast("error", errMsg(e)),
   });
   return (
-    <Dialog open={open} onClose={onClose} title={type === "VENDOR" ? "New vendor" : "New customer"} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.name.trim() || f.phone.replace(/\D/g, "").length < 10} onClick={() => save.mutate()}>Save and use</Button></>}>
+    <Dialog open={open} onClose={onClose} title={type === "VENDOR" ? "New vendor" : "New customer"} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.name.trim() || /^.{1,9}$/.test(f.phone.replace(/\D/g, ""))} onClick={() => save.mutate()}>Save and use</Button></>}>
       <div className="space-y-3">
         <Field label="Name" required><input className="input" autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} /></Field>
-        <Field label="Phone" required><input className="input" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="10-digit mobile" /></Field>
+        <Field label="Phone (optional)"><input className="input" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="10-digit mobile" /></Field>
         <Field label="GSTIN" help="Type it and the details fill in"><input className="input uppercase" maxLength={15} value={f.gstin} onChange={(e) => set("gstin", e.target.value)} /><GstinStatus gstin={f.gstin} onFill={(d) => setF((x) => ({ ...x, name: x.name || d.tradeName || d.legalName || x.name, company: d.legalName && d.legalName !== (x.name || d.tradeName) ? d.legalName : x.company, address: x.address || [d.address, d.pincode].filter(Boolean).join(" ") || x.address, stateCode: d.stateCode ?? x.stateCode }))} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Email"><input className="input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>

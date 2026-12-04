@@ -69,7 +69,7 @@ export function PartiesPage() {
           <Card className="divide-y divide-line">
             {rows.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                <div className="min-w-0 flex-1"><div className="truncate font-medium">{p.name}</div><div className="mt-0.5 text-xs text-muted"><PhoneActions phone={p.phone} greeting={`Hello ${p.name},`} />{p.gstin ? ` · ${p.gstin}` : ""}</div></div>
+                <div className="min-w-0 flex-1"><div className="truncate font-medium">{p.name}</div><div className="mt-0.5 text-xs text-muted"><PhoneActions phone={p.phone} greeting={`Hello ${p.name},`} />{p.gstin ? `${p.phone ? " · " : ""}${p.gstin}` : ""}</div></div>
                 {p.creditDays ? <Badge>{p.creditDays} days credit</Badge> : null}
                 {can("parties.manage") && <button type="button" aria-label={`Edit ${p.name}`} className="flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={() => openEdit(p.id)}><Pencil className="size-4" /></button>}
                 {can("parties.manage") && <button type="button" aria-label={`Delete ${p.name}`} className="flex size-9 shrink-0 items-center justify-center rounded-md text-red-600 hover:bg-red-50" onClick={() => setGone(p)}><Trash2 className="size-4" /></button>}
@@ -82,10 +82,10 @@ export function PartiesPage() {
       <Dialog open={!!gone} onClose={() => setGone(null)} title={`Delete ${type === "CUSTOMER" ? "customer" : "vendor"}?`} footer={<><Button onClick={() => setGone(null)}>Keep it</Button><Button variant="danger" loading={removeParty.isPending} onClick={() => removeParty.mutate(gone.id)}>Delete</Button></>}>
         <p className="text-[13px] text-muted"><b>{gone?.name}</b> is removed from your {type === "CUSTOMER" ? "customers" : "vendors"} and can no longer be picked on new bills. Bills already made keep the name. Someone with unpaid bills cannot be deleted.</p>
       </Dialog>
-      <Dialog open={add} onClose={close} title={editing ? "Edit details" : type === "CUSTOMER" ? "New customer" : "New vendor"} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.name || f.phone.replace(/\D/g, "").length < 10} onClick={() => save.mutate()}>Save</Button></>}>
+      <Dialog open={add} onClose={close} title={editing ? "Edit details" : type === "CUSTOMER" ? "New customer" : "New vendor"} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.name || /^.{1,9}$/.test(f.phone.replace(/\D/g, ""))} onClick={() => save.mutate()}>Save</Button></>}>
         <div className="space-y-3">
           <Field label="Name" required><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-          <Field label="Phone" required><input className="input" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+          <Field label="Phone (optional)"><input className="input" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
           <Field label="GSTIN" help="Type it and the details fill in"><input className="input uppercase" maxLength={15} value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} /><GstinStatus gstin={f.gstin} onFill={(d) => setF((x) => ({ ...x, name: x.name || d.tradeName || d.legalName || x.name, company: d.legalName && d.legalName !== (x.name || d.tradeName) ? d.legalName : x.company, billingAddress: x.billingAddress || [d.address, d.pincode].filter(Boolean).join(" ") || x.billingAddress, stateCode: d.stateCode ?? x.stateCode }))} /></Field>
           <Field label="Email"><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Address"><textarea className="input min-h-16" value={f.billingAddress} onChange={(e) => setF({ ...f, billingAddress: e.target.value })} /></Field>

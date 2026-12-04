@@ -29,7 +29,8 @@ const numberTemplate = z
 const partySchema = z.object({
   name: z.string().min(1, 'Party name is required'),
   type: z.enum(['CUSTOMER', 'VENDOR', 'BOTH']).default('CUSTOMER'),
-  phone: z.string().min(10, 'Valid 10-digit phone number is required'),
+  /** Optional. When given it must be a full number. */
+  phone: z.string().trim().max(20).refine((v) => v === '' || v.replace(/\D/g, '').length >= 10, 'Enter a 10-digit phone number, or leave it empty').default(''),
   company: z.string().max(200).optional(),
   email: z.string().email().optional().or(z.literal('')),
   gstin: z.string().max(15).optional(),

@@ -172,7 +172,7 @@ fun PartyDialog(party: JSONObject?, onClose: () -> Unit, onSaved: (JSONObject) -
     var email by remember { mutableStateOf(party?.str("email").orEmpty()) }
     var address by remember { mutableStateOf(party?.str("billingAddress").orEmpty()) }
     var type by remember { mutableStateOf(party?.str("type")?.ifBlank { null } ?: "CUSTOMER") }
-    FormDialog(if (party == null) "New party" else "Edit party", "Save", action.busy, name.isNotBlank() && phone.filter { it.isDigit() }.length >= 10, onClose, {
+    FormDialog(if (party == null) "New party" else "Edit party", "Save", action.busy, name.isNotBlank() && phone.count { it.isDigit() }.let { it == 0 || it >= 10 }, onClose, {
         action.run {
             val body = json("name" to name.trim(), "type" to type, "phone" to phone.trim(), "gstin" to gstin.trim().uppercase(), "billingAddress" to address.trim())
             if (email.isNotBlank() || party != null) body.put("email", email.trim())
@@ -183,7 +183,7 @@ fun PartyDialog(party: JSONObject?, onClose: () -> Unit, onSaved: (JSONObject) -
     }) {
         Chips(listOf("CUSTOMER" to "Customer", "VENDOR" to "Vendor", "BOTH" to "Both"), type, { type = it })
         Field("Name", name, { name = it })
-        Field("Phone (10 digits)", phone, { phone = it }, keyboard = KeyboardType.Phone)
+        Field("Phone (optional)", phone, { phone = it }, keyboard = KeyboardType.Phone)
         Field("GSTIN (optional)", gstin, { gstin = it.take(15) }, caps = true)
         Field("Email (optional)", email, { email = it }, keyboard = KeyboardType.Email)
         Field("Billing address", address, { address = it }, lines = 2)

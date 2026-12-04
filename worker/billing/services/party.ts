@@ -110,7 +110,7 @@ export class PartyService {
     if (data.type) set('type', data.type === 'VENDOR' || data.type === 'BOTH' ? data.type : 'CUSTOMER');
     if (data.name) set('name', data.name.trim());
     if (data.company !== undefined) set('company', data.company?.trim() || null);
-    if (data.phone) set('phone', data.phone.trim());
+    if (data.phone !== undefined) set('phone', data.phone.trim());
     if (data.email !== undefined) set('email', data.email?.trim() || null);
     if (data.gstin !== undefined) set('gstin', data.gstin?.trim().toUpperCase() || null);
     if (data.billingAddress !== undefined) set('billing_address', data.billingAddress?.trim() || null);
