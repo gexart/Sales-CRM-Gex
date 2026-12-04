@@ -67,6 +67,17 @@ salesRoutes.get('/invoices', async (c) => {
 // 1b. Bill numbers freed by deleted invoices (offered again on the invoice form)
 salesRoutes.get('/invoices/free-numbers', async (c) => c.json({ ok: true, numbers: await c.get('businessStub').freeInvoiceNumbers() }));
 
+// 1c. The number the next invoice will get (shown in the number box before saving)
+salesRoutes.get('/invoices/next-number', async (c) => {
+  try {
+    const loc = await locate(c, { branchId: c.req.query('branchId') || undefined });
+    const date = c.req.query('date');
+    return c.json({ ok: true, number: await c.get('businessStub').peekInvoiceNumber(loc.branchId, /^\d{4}-\d{2}-\d{2}$/.test(date ?? '') ? date : undefined, c.req.query('partyId') || undefined) });
+  } catch (err: any) {
+    return c.json({ error: err.message || 'Could not work out the next number' }, 400);
+  }
+});
+
 // 2. GET INVOICE DETAIL
 salesRoutes.get('/invoices/:id', async (c) => {
   const stub =
@@ -151,6 +162,8 @@ export const createInvoiceSchema = z.object({
   signatoryName: z.string().max(80).optional(),
   /** A specific bill number (a freed one) instead of the next in the series */
   invoiceNo: z.string().trim().min(1).max(40).optional(),
+  /** Optional reference: PO number, sales person, shipment number... */
+  reference: z.string().trim().max(120).optional(),
   /** When the money received with the invoice came in, and its UTR / cheque number (both optional) */
   paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   paymentReference: z.string().trim().max(60).optional(),
@@ -354,11 +367,27 @@ salesRoutes.put('/invoices/:id', async (c) => {
   if (!existing || (ownOnly && existing.created_by_id !== ownOnly)) return c.json({ error: 'Invoice not found' }, 404);
   try {
     const loc = await locate(c, { branchId: parsed.data.branchId ?? existing.branch_id, warehouseId: parsed.data.warehouseId });
-    const { invoiceNo: _ignored, ...data } = parsed.data;
+    const data = parsed.data;
     const result = await stub.editSalesInvoice(c.req.param('id'), { ...data, branchId: loc.branchId, warehouseId: loc.warehouseId ?? undefined, createdById: String(c.get('userId') ?? 'system') });
     return c.json({ ok: true, ...result });
   } catch (err: any) {
     return c.json({ error: err.message || 'Failed to edit invoice' }, 400);
+  }
+});
+
+// 5b2. CHANGE THE BILL NUMBER / REFERENCE (works on any invoice, paid ones too)
+const detailsSchema = z.object({ invoiceNo: z.string().trim().min(1).max(40).optional(), reference: z.string().trim().max(120).optional() });
+salesRoutes.put('/invoices/:id/details', async (c) => {
+  const stub = c.get('businessStub');
+  const parsed = detailsSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Check the bill number and reference' }, 400);
+  const ownOnly = c.get('ownOnlyUserId' as never) as string | undefined;
+  const existing = await stub.getSalesInvoice(c.req.param('id'));
+  if (!existing || (ownOnly && existing.created_by_id !== ownOnly)) return c.json({ error: 'Invoice not found' }, 404);
+  try {
+    return c.json({ ok: true, ...(await stub.updateInvoiceDetails(c.req.param('id'), parsed.data)) });
+  } catch (err: any) {
+    return c.json({ error: err.message || 'Could not change the number' }, 400);
   }
 });
 

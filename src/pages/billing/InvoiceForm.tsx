@@ -11,6 +11,7 @@ import { getAutoWhatsApp, invoiceMessage, openWhatsApp, setAutoWhatsApp } from "
 import { newRef, queueInvoiceRequest } from "../../lib/offline-queue";
 import { LineEditor, PartyPicker, blankLine, rupeesToPaise, totalsOf, type Line, type Party } from "./parts";
 import { SavedText } from "./saved-text";
+import { BillNumberInput } from "./bill-number";
 
 /** New sales invoice, laid out like Swipe: customer, items, notes and terms on the left; totals, bank and payment on the right. */
 export function NewInvoicePage() {
@@ -46,7 +47,8 @@ export function NewInvoicePage() {
   const [draftId, setDraftId] = useState<string | null>(sp.get("draft"));
   const [loadedDefaults, setLoadedDefaults] = useState(false);
   const editId = sp.get("edit");
-  const [billNo, setBillNo] = useState("");
+  const [billNo, setBillNo] = useState<string | null>(null); // null = the automatic next number
+  const [reference, setReference] = useState("");
   const freeNos = useQuery({ queryKey: ["billing-free-numbers"], queryFn: () => bill.get("/sales/invoices/free-numbers"), enabled: direct && !editId, staleTime: 30_000 });
   const editing = useQuery({ queryKey: ["billing-invoice-edit", editId], queryFn: () => bill.get(`/sales/invoices/${editId}`), enabled: !!editId, gcTime: 0 });
   const editInv = editing.data?.invoice;
@@ -59,6 +61,7 @@ export function NewInvoicePage() {
     setLines(editInv.lines.map((l: any) => ({ itemId: l.item_id, name: l.name, hsnSac: l.hsn_sac || "", unitId: l.unit_id, qty: String(l.quantity_thousandths / 1000), price: String(l.unit_price_paise / 100), disc: l.discount_paise ? String(l.discount_paise / 100) : "", taxPct: l.tax_rate_basis_points / 100, inclusive: false }))); // eslint-disable-line @typescript-eslint/no-explicit-any
     const extraPaise = Math.max(0, (editInv.discount_paise || 0) - lineDisc);
     setExtra(extraPaise ? String(extraPaise / 100) : "");
+    setBillNo(editInv.invoice_no); setReference(editInv.reference_no ?? "");
     setNotes(editInv.notes ?? ""); setTerms(editInv.terms ?? ""); setBank(editInv.bank_account_id ?? ""); setSignatory(editInv.signatory_name ?? "");
   }, [editInv]);
 
@@ -86,10 +89,12 @@ export function NewInvoicePage() {
     const p = draft.data?.data?.payload;
     if (!p) return;
     setParty(p.party ?? null); setInv(p.inv ?? today()); setDue(p.due ?? addDays(today(), 15)); setLines(p.lines?.length ? p.lines : [blankLine()]);
-    setExtra(p.extra ?? ""); setExtraPct(!!p.extraPct); setRoundOff(p.roundOff ?? true); setNotes(p.notes ?? ""); setTerms(p.terms ?? ""); setBank(p.bank ?? ""); setSignatory(p.signatory ?? "");
+    setExtra(p.extra ?? ""); setExtraPct(!!p.extraPct); setRoundOff(p.roundOff ?? true); setNotes(p.notes ?? ""); setTerms(p.terms ?? ""); setBank(p.bank ?? ""); setSignatory(p.signatory ?? ""); setReference(p.reference ?? "");
     setLoadedDefaults(true);
   }, [draft.data]);
 
+  const nextQ = useQuery({ queryKey: ["billing-next-number", inv, party?.id], queryFn: () => bill.get(`/sales/invoices/next-number?date=${inv}${party?.id ? `&partyId=${party.id}` : ""}`), enabled: direct && !editId, staleTime: 0 });
+  const nextNo: string = editId ? "" : (nextQ.data?.number ?? "");
   const grossForExtra = totalsOf(lines).sub - totalsOf(lines).disc;
   const extraRupees = extraPct ? (grossForExtra * (Number(extra) || 0)) / 100 / 100 : Number(extra) || 0;
   const t = totalsOf(lines, extraRupees);
@@ -107,11 +112,12 @@ export function NewInvoicePage() {
     paymentMode: firstPaid > 0 ? mode : "CREDIT", paidAmountPaise: firstPaid,
     items: lines.map((l) => ({ itemId: l.itemId, name: l.name, hsnSac: l.hsnSac, quantityThousandths: Math.round(Number(l.qty) * 1000), unitId: l.unitId, unitPricePaise: rupeesToPaise(l.price), discountPaise: rupeesToPaise(l.disc), taxRatePercent: l.taxPct, isTaxInclusive: l.inclusive })),
     extraDiscountPaise: rupeesToPaise(String(extraRupees)), enableRoundOff: roundOff, notes: notes || undefined, terms: terms || undefined, bankAccountId: bank || undefined, signatoryName: signatory || undefined,
-    invoiceNo: !editId && billNo ? billNo : undefined,
+    invoiceNo: billNo !== null && billNo.trim() && billNo !== nextNo ? billNo.trim() : undefined,
+    reference: reference.trim() || (editId ? "" : undefined),
     paymentDate: firstPaid > 0 && payDate ? payDate : undefined,
     paymentReference: firstPaid > 0 && payUtr.trim() ? payUtr.trim() : undefined,
   });
-  const formState = () => ({ party, inv, due, lines, extra, extraPct, roundOff, notes, terms, bank, signatory });
+  const formState = () => ({ party, inv, due, lines, extra, extraPct, roundOff, notes, terms, bank, signatory, reference });
 
   const finish = (r: any, print: boolean) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     qc.invalidateQueries({ queryKey: ["billing-invoices"] });
@@ -157,18 +163,30 @@ export function NewInvoicePage() {
   const row = (label: string, v: string, strong = false) => <div className={`flex justify-between ${strong ? "border-t border-line pt-2 text-lg font-semibold" : "text-[13px]"}`}><span className={strong ? "" : "text-muted"}>{label}</span><span className="tabular-nums">{v}</span></div>;
   return (
     <div className="pb-32">
-      <PageHeader title={editId ? `Edit ${editInv?.invoice_no ?? "invoice"}` : direct ? "New invoice" : "Request invoice"} crumbs={[{ label: "Invoices", to: "/billing/invoices" }, { label: editId ? "Edit" : draftId ? "Draft" : "New" }]} subtitle={editId ? (editInv?.status === "CANCELLED" ? "This invoice is cancelled. Saving brings it back with the same number." : "The bill number stays the same") : direct ? undefined : "It becomes a real invoice only after it is approved"} />
+      <PageHeader title={editId ? `Edit ${editInv?.invoice_no ?? "invoice"}` : direct ? "New invoice" : "Request invoice"} crumbs={[{ label: "Invoices", to: "/billing/invoices" }, { label: editId ? "Edit" : draftId ? "Draft" : "New" }]} subtitle={editId ? (editInv?.status === "CANCELLED" ? "This invoice is cancelled. Saving brings it back with the same number." : "You can change the number and reference too") : direct ? undefined : "It becomes a real invoice only after it is approved"} />
       <div className="grid gap-4 px-4 sm:px-6 lg:grid-cols-[1fr_340px]">
         <div className="min-w-0 space-y-4">
           <Card className="space-y-3 p-3.5">
-            <PartyPicker value={party} onPick={setParty} />
-            {direct && !editId && (freeNos.data?.numbers?.length ?? 0) > 0 && (
-              <Field label="Bill number" help="Numbers of deleted invoices can be used again"><Select value={billNo} onChange={(e) => setBillNo(e.target.value)} placeholder="Automatic (next number)" options={(freeNos.data?.numbers ?? []).map((n: string) => ({ value: n, label: n }))} /></Field>
+            {direct && (
+              <div>
+                <div className="mb-1.5 text-[13px] font-medium">Invoice number</div>
+                <BillNumberInput value={billNo ?? nextNo} onChange={setBillNo} />
+                {!editId && (freeNos.data?.numbers?.length ?? 0) > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                    Reuse a deleted number:
+                    {(freeNos.data?.numbers ?? []).slice(0, 4).map((n: string) => (
+                      <button key={n} type="button" onClick={() => setBillNo(n)} className="rounded-full border border-line px-2.5 py-1 font-medium text-ink hover:border-brand-500">{n}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
+            <PartyPicker value={party} onPick={setParty} />
             <div className="grid grid-cols-2 gap-3">
               <Field label="Invoice date"><input className="input" type="date" value={inv} onChange={(e) => setInv(e.target.value)} /></Field>
               <Field label="Due date"><input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
             </div>
+            <Field label="Reference (optional)"><input className="input" value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} placeholder="PO or order number" /></Field>
           </Card>
           <LineEditor lines={lines} onChange={setLines} />
           <Card className="p-3.5">

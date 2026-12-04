@@ -1770,6 +1770,7 @@ export const BUSINESS_COLUMN_ADDITIONS: { table: string; column: string; ddl: st
   { table: 'invoices', column: 'transport_json', ddl: 'ALTER TABLE invoices ADD COLUMN transport_json TEXT' },
   { table: 'invoices', column: 'bank_account_id', ddl: 'ALTER TABLE invoices ADD COLUMN bank_account_id TEXT' },
   { table: 'invoices', column: 'signatory_name', ddl: 'ALTER TABLE invoices ADD COLUMN signatory_name TEXT' },
+  { table: 'invoices', column: 'reference_no', ddl: 'ALTER TABLE invoices ADD COLUMN reference_no TEXT' },
   { table: 'invoices', column: 'source_doc_type', ddl: 'ALTER TABLE invoices ADD COLUMN source_doc_type TEXT' },
   { table: 'invoices', column: 'source_doc_id', ddl: 'ALTER TABLE invoices ADD COLUMN source_doc_id TEXT' },
   { table: 'invoices', column: 'source_doc_no', ddl: 'ALTER TABLE invoices ADD COLUMN source_doc_no TEXT' },

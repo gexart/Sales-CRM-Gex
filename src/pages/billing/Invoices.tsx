@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, CheckSquare, Download, FileText, Pencil, Square, Trash2, Mail, MessageCircle, Phone, Plus, Printer, Search, Send, Wallet } from "lucide-react";
+import { Ban, CheckSquare, Hash, Download, FileText, Pencil, Square, Trash2, Mail, MessageCircle, Phone, Plus, Printer, Search, Send, Wallet } from "lucide-react";
 import { PageHeader } from "../../components/layout";
 import { useDebounced } from "../../components/forms";
 import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, Select, Skeleton, Tabs, useToast } from "../../components/ui";
@@ -11,6 +11,7 @@ import { invoiceMessage, openWhatsApp, reminderMessage } from "../../lib/invoice
 import { INVOICE_STATUS_TONE, access, bill, errMsg, fileUrl, inr, today, useBillingAccess } from "../../lib/billing";
 import { rupeesToPaise } from "./parts";
 import { Attachments } from "./Attachments";
+import { BillNumberInput } from "./bill-number";
 import { BillsTabs, Fab } from "./ui";
 import { RepeatFields } from "./Subscriptions";
 import { TdsDialog } from "./tds";
@@ -128,6 +129,9 @@ export function InvoiceDetailPage() {
   const [pay, setPay] = useState(false);
   const [cancel, setCancel] = useState(false);
   const [del, setDel] = useState(false);
+  const [numberOpen, setNumberOpen] = useState(false);
+  const [newNo, setNewNo] = useState("");
+  const [newRef, setNewRef] = useState("");
   const [rmPay, setRmPay] = useState<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const nav = useNavigate();
   const [amt, setAmt] = useState("");
@@ -156,6 +160,11 @@ export function InvoiceDetailPage() {
   const cancelM = useMutation({
     mutationFn: () => bill.post(`/sales/invoices/${id}/cancel`, { reason }),
     onSuccess: () => (toast("success", "Invoice cancelled"), setCancel(false), refresh()),
+    onError: (e) => toast("error", errMsg(e)),
+  });
+  const numberM = useMutation({
+    mutationFn: () => bill.put(`/sales/invoices/${id}/details`, { invoiceNo: newNo.trim(), reference: newRef.trim() }),
+    onSuccess: () => (toast("success", "Saved"), setNumberOpen(false), refresh()),
     onError: (e) => toast("error", errMsg(e)),
   });
   const delM = useMutation({
@@ -207,6 +216,7 @@ export function InvoiceDetailPage() {
           {can("invoice.credit_note") && inv.status !== "CANCELLED" && <Button onClick={() => setCn(true)}>Credit note</Button>}
           {can("payment.receive") && open && <Button variant="primary" icon={Wallet} onClick={() => (setAmt(String(inv.balance_amount_paise / 100)), setPay(true))}>Record payment</Button>}
           {can("invoice.edit") && inv.paid_amount_paise === 0 && <Link to={`/billing/invoices/new?edit=${inv.id}`}><Button icon={Pencil}>Edit</Button></Link>}
+          {can("invoice.edit") && <Button icon={Hash} onClick={() => (setNewNo(inv.invoice_no), setNewRef(inv.reference_no ?? ""), setNumberOpen(true))}>Number &amp; ref</Button>}
           {can("invoice.cancel") && inv.status !== "CANCELLED" && <Button icon={Ban} onClick={() => setCancel(true)}>Cancel</Button>}
           {can("invoice.delete") && <Button variant="danger" icon={Trash2} onClick={() => (setReason(""), setDel(true))}>Delete</Button>}
         </>} />
@@ -214,7 +224,7 @@ export function InvoiceDetailPage() {
         <Card className="p-3.5">
           <div className="flex justify-between gap-3">
             <div><div className="text-xs text-muted">Billed to</div><div className="font-semibold">{inv.party_name}</div><div className="text-xs text-muted">{inv.party_phone}{inv.party_gstin ? ` · GSTIN ${inv.party_gstin}` : ""}</div></div>
-            <div className="text-right text-xs text-muted"><div>Date {fmtDate(inv.date)}</div><div>Due {fmtDate(inv.due_date)}</div></div>
+            <div className="text-right text-xs text-muted"><div>Date {fmtDate(inv.date)}</div><div>Due {fmtDate(inv.due_date)}</div>{inv.reference_no && <div className="mt-0.5 font-medium text-ink">Ref {inv.reference_no}</div>}</div>
           </div>
         </Card>
         <Card className="divide-y divide-line">
@@ -270,6 +280,13 @@ export function InvoiceDetailPage() {
         <div className="space-y-3">
           <Field label="Reason" required><input className="input" value={cnReason} onChange={(e) => setCnReason(e.target.value)} placeholder="e.g. Service not delivered" /></Field>
           <Field label="Amount (₹)" help="Leave empty to credit the whole invoice"><input className="input" inputMode="decimal" value={cnAmt} onChange={(e) => setCnAmt(e.target.value)} /></Field>
+        </div>
+      </Dialog>
+      <Dialog open={numberOpen} onClose={() => setNumberOpen(false)} title="Invoice number and reference" footer={<><Button onClick={() => setNumberOpen(false)}>Cancel</Button><Button variant="primary" loading={numberM.isPending} disabled={!newNo.trim()} onClick={() => numberM.mutate()}>Save</Button></>}>
+        <div className="space-y-4">
+          <div><div className="mb-1.5 text-[13px] font-medium">Invoice number</div><BillNumberInput value={newNo} onChange={setNewNo} /></div>
+          <Field label="Reference (optional)"><input className="input" value={newRef} maxLength={120} onChange={(e) => setNewRef(e.target.value)} placeholder="PO or order number" /></Field>
+          {newNo.trim() !== inv.invoice_no && <p className="rounded-md bg-amber-50 px-2.5 py-2 text-xs text-amber-800">Changing the number changes what prints on this invoice. If the customer already has it, or it was filed or pushed to the CRM under {inv.invoice_no}, tell them the new number.</p>}
         </div>
       </Dialog>
       <Dialog open={del} onClose={() => setDel(false)} title="Delete this invoice?" footer={<><Button onClick={() => setDel(false)}>Keep it</Button><Button variant="danger" loading={delM.isPending} disabled={reason.trim().length < 3} onClick={() => delM.mutate()}>Delete invoice</Button></>}>

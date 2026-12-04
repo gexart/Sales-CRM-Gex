@@ -761,6 +761,25 @@ export class BillingDO extends DurableObject {
     return this.invoiceService.paymentReceiptData(paymentId);
   }
 
+  async updateInvoiceDetails(id: string, input: { invoiceNo?: string; reference?: string }): Promise<any> {
+    return (this.ctx.storage as any).transactionSync(() => this.invoiceService.updateInvoiceDetails(id, input));
+  }
+
+  /** Looks at the next bill number without using it up: allocate, then roll the transaction back. */
+  async peekInvoiceNumber(branchId: string, date?: string, partyId?: string): Promise<string> {
+    const rollback = new Error('PEEK');
+    let number = '';
+    try {
+      (this.ctx.storage as any).transactionSync(() => {
+        number = this.invoiceService.allocateFreeNumber(branchId, date, partyId);
+        throw rollback;
+      });
+    } catch (e) {
+      if (e !== rollback) throw e;
+    }
+    return number;
+  }
+
   async freeInvoiceNumbers(): Promise<string[]> {
     return this.invoiceService.freeInvoiceNumbers();
   }

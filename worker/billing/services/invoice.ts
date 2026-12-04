@@ -49,6 +49,8 @@ export interface CreateInvoiceInput {
   signatoryName?: string;
   /** Use this bill number instead of the next one (a number freed by a delete, or a cancelled invoice's own number). */
   invoiceNo?: string;
+  /** Optional reference printed on the invoice: PO number, sales person, shipment number... */
+  reference?: string;
   paymentDate?: string;
   paymentReference?: string;
   createdById: string;
@@ -260,10 +262,10 @@ export class InvoiceService {
       this.sql.exec(
         `UPDATE invoices SET party_id = ?, party_name = ?, party_gstin = ?, party_state_code = ?, invoice_type = ?, date = ?, due_date = ?,
           subtotal_paise = ?, discount_paise = ?, tax_total_paise = ?, round_off_paise = ?, total_paise = ?, paid_amount_paise = ?, balance_amount_paise = ?,
-          status = ?, notes = ?, terms = ?, warehouse_id = ?, updated_at = ? WHERE id = ?`,
+          status = ?, notes = ?, terms = ?, warehouse_id = ?, invoice_no = ?, updated_at = ? WHERE id = ?`,
         input.partyId ?? null, input.partyName, partyGstin, buyerStateCode, input.invoiceType || 'REGULAR', input.date, input.dueDate,
         subtotalPaise, discountPaise, taxTotalPaise, roundOffPaise, totalPaise, paidPaise, balancePaise, status,
-        input.notes ?? null, input.terms ?? null, input.warehouseId, now, invoiceId,
+        input.notes ?? null, input.terms ?? null, input.warehouseId, invoiceNo, now, invoiceId,
       );
     } else this.sql.exec(
       `INSERT INTO invoices (
@@ -286,8 +288,8 @@ export class InvoiceService {
     const shipTo = input.shippingAddress?.trim() || partyRow?.shipping_address || null;
     const hasTransport = input.transport && (input.transport.transporter || input.transport.vehicleNo || input.transport.lrNo);
     this.sql.exec(
-      'UPDATE invoices SET shipping_address = ?, transport_json = ?, bank_account_id = ?, signatory_name = ? WHERE id = ?',
-      shipTo, hasTransport ? JSON.stringify(input.transport) : null, input.bankAccountId ?? null, input.signatoryName?.trim() || null, invoiceId,
+      'UPDATE invoices SET shipping_address = ?, transport_json = ?, bank_account_id = ?, signatory_name = ?, reference_no = ? WHERE id = ?',
+      shipTo, hasTransport ? JSON.stringify(input.transport) : null, input.bankAccountId ?? null, input.signatoryName?.trim() || null, input.reference?.trim() || null, invoiceId,
     );
 
     // 2. Insert Invoice Lines
@@ -507,8 +509,8 @@ export class InvoiceService {
     }
     if (params.search) {
       const q = `%${String(params.search).replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-      base += " AND (invoice_no LIKE ? ESCAPE '\\' OR party_name LIKE ? ESCAPE '\\')";
-      baseArgs.push(q, q);
+      base += " AND (invoice_no LIKE ? ESCAPE '\\' OR party_name LIKE ? ESCAPE '\\' OR reference_no LIKE ? ESCAPE '\\')";
+      baseArgs.push(q, q, q);
     }
     const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
@@ -784,12 +786,44 @@ export class InvoiceService {
     if (this.invoicePayments(id).length > 0) throw new Error('This invoice has payments. Remove the payment records first, then edit it.');
     if (this.creditNotesTotal(id) > 0) throw new Error('This invoice has a credit note, so it cannot be edited.');
     if (this.hasLiveEInvoice(id)) throw new Error('An e-invoice (IRN) was generated for this invoice, so it cannot be edited. Cancel the IRN first.');
+    const invoiceNo = input.invoiceNo?.trim() || String(inv.invoice_no);
+    if (invoiceNo !== String(inv.invoice_no)) this.assertNumberFree(invoiceNo, id);
     if (inv.status !== 'CANCELLED') this.postingService.reverseDocument('INVOICE', id, 'Edited');
     this.sql.exec('DELETE FROM invoice_lines WHERE invoice_id = ?', id);
     return this.createInvoice(
       { ...input, paidAmountPaise: 0 },
-      { id, invoiceNo: String(inv.invoice_no), seriesId: String(inv.series_id), createdAt: String(inv.created_at), createdById: String(inv.created_by_id) },
+      { id, invoiceNo, seriesId: String(inv.series_id), createdAt: String(inv.created_at), createdById: String(inv.created_by_id) },
     );
+  }
+
+  private assertNumberFree(invoiceNo: string, exceptId: string): void {
+    if (invoiceNo.length > 40 || invoiceNo.includes('~')) throw new Error('That bill number is not allowed');
+    if (this.sql.exec('SELECT 1 FROM invoices WHERE invoice_no = ? AND id != ? LIMIT 1', invoiceNo, exceptId).toArray().length > 0) {
+      throw new Error(`Bill number ${invoiceNo} is already used by another invoice`);
+    }
+  }
+
+  /** Change only the bill number and the reference. Amounts and books are untouched, so this works on paid invoices too. */
+  updateInvoiceDetails(id: string, input: { invoiceNo?: string; reference?: string }): { invoiceNo: string; reference: string | null } {
+    const inv = this.getInvoice(id);
+    if (!inv) throw new Error('Invoice not found');
+    const invoiceNo = input.invoiceNo?.trim() || String(inv.invoice_no);
+    if (invoiceNo !== String(inv.invoice_no)) {
+      if (this.hasLiveEInvoice(id)) throw new Error('An e-invoice (IRN) was generated for this number, so it cannot be changed. Cancel the IRN first.');
+      this.assertNumberFree(invoiceNo, id);
+    }
+    const reference = input.reference === undefined ? (inv.reference_no ?? null) : input.reference.trim() || null;
+    this.sql.exec('UPDATE invoices SET invoice_no = ?, reference_no = ?, updated_at = ? WHERE id = ?', invoiceNo, reference, new Date().toISOString(), id);
+    return { invoiceNo, reference };
+  }
+
+  /** The number the next automatic invoice will get. Must run inside a transaction that is rolled back. */
+  allocateFreeNumber(branchId: string, date?: string, partyId?: string): string {
+    let alloc = this.nextDocNumber('INVOICE', branchId, { date, partyId });
+    for (let tries = 0; tries < 1000 && this.sql.exec('SELECT 1 FROM invoices WHERE invoice_no = ? LIMIT 1', alloc.docNumber).toArray().length > 0; tries++) {
+      alloc = this.nextDocNumber('INVOICE', branchId, { date, partyId });
+    }
+    return alloc.docNumber;
   }
 
   /**

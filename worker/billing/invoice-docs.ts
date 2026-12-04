@@ -348,7 +348,7 @@ export function buildClassicDoc(inv: L, kind: string, ctx: ClassicContext): Clas
     copyLabel: s.preferences.copyLabel === "NONE" ? "" : s.preferences.copyLabel,
     company,
     party: { name: inv.party_name, company: ctx.party?.company ?? null, gstin: inv.party_gstin, addressLines: addrLines(inv.party_address ?? ctx.party?.billingAddress), phone: inv.party_phone },
-    meta: [[numLabel, String(inv.invoice_no ?? inv.doc_no)], ["Invoice Date", longDate(inv.date)], ...dueMeta, ["Place of Supply", st ? `${st.code}-${st.name.toUpperCase()}` : String(inv.party_state_code ?? "")]],
+    meta: [[numLabel, String(inv.invoice_no ?? inv.doc_no)], ["Invoice Date", longDate(inv.date)], ...dueMeta, ...(inv.reference_no ? ([["Reference", String(inv.reference_no)]] as Array<[string, string]>) : []), ["Place of Supply", st ? `${st.code}-${st.name.toUpperCase()}` : String(inv.party_state_code ?? "")]],
     lines: lines.map((l, i) => ({ n: i + 1, name: l.name, hsn: l.hsn_sac ?? "", rate: plain(l.unit_price_paise), qty: num((l.quantity_thousandths ?? 0) / 1000), unit: unitOf(l.unit_id), amount: plain(calc[i]!.taxable) })),
     totals,
     itemCountLine: `Total Items / Qty : ${lines.length} / ${num(qtyTotal)}`,
