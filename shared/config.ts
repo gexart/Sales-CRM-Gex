@@ -1,7 +1,7 @@
 // Settings an admin can manage from Settings → Configuration. A value saved in the CRM overrides the
 // Worker var/secret of the same name, so `wrangler secret put` still works but is never required.
 
-export type ConfigKind = "secret" | "text" | "email" | "number" | "repo";
+export type ConfigKind = "secret" | "text" | "email" | "number" | "repo" | "switch";
 
 export interface ConfigField {
   key: string;
@@ -32,15 +32,23 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
     ],
   },
   {
+    id: "resend",
+    title: "Resend email and notifications",
+    description: "Your Resend key and sender. Used for staff notification emails, welcome and password-reset emails, and client invoice emails when Resend is the provider.",
+    fields: [
+      { key: "RESEND_API_KEY", label: "Resend API key", kind: "secret", placeholder: "re_…", help: "resend.com → API keys. Stored encrypted and never shown in full.", link: "https://resend.com/api-keys" },
+      { key: "RESEND_SENDER_EMAIL", label: "Sender email", kind: "email", placeholder: "notify@yourdomain.com", help: "An address on a domain you have verified at resend.com/domains." },
+      { key: "RESEND_SENDER_NAME", label: "Sender name", kind: "text", placeholder: "Gexart", help: "Shown as the From name." },
+      { key: "NOTIFY_EMAIL", label: "Email notifications to your team", kind: "switch", help: "Each person gets their new notifications (task reminders, invoice approvals and so on) by email, checked every 15 minutes." },
+    ],
+  },
+  {
     id: "billing_mail",
     title: "Billing emails and CRM link",
     description: "Emails to clients when an invoice is generated or paid, and the push of invoices to crm.gexart.com.",
     fields: [
       { key: "BILLING_EMAIL_PROVIDER", label: "Email provider", kind: "text", placeholder: "gmail", help: "gmail (a connected mailbox such as tech.gexart@gmail.com), brevo, resend, or off. Leave empty to try gmail, then brevo, then resend." },
       { key: "BILLING_EMAIL_AUTO", label: "Email clients automatically", kind: "text", placeholder: "on", help: "on = email the client when an invoice is generated and when a payment is recorded. off = only when you press Email client." },
-      { key: "RESEND_API_KEY", label: "Resend API key", kind: "secret", placeholder: "re_…", help: "Only if you use Resend. resend.com → API keys.", link: "https://resend.com/api-keys" },
-      { key: "RESEND_SENDER_EMAIL", label: "Resend sender email", kind: "email", placeholder: "billing@yourdomain.com", help: "An address on a domain you verified in Resend." },
-      { key: "RESEND_SENDER_NAME", label: "Resend sender name", kind: "text", placeholder: "Gexart", help: "Shown as the From name." },
       { key: "AGENCY_CRM_HOOK_URL", label: "CRM invoice webhook address", kind: "secret", placeholder: "https://crm.gexart.com/api/hook/invoice/…", help: "From crm.gexart.com → Settings → Invoice sync. The client must already exist there (matched by email, name or phone)." },
       { key: "AGENCY_CRM_PUSH", label: "Push invoices to the CRM automatically", kind: "text", placeholder: "on", help: "on = send every new invoice, payment and cancellation. off = only when you press Send to CRM." },
     ],
@@ -66,7 +74,7 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
     id: "emailjs",
     title: "EmailJS (welcome and password-reset emails)",
     description:
-      "Sends the welcome email when a user is created and the forgot-password link. Used first when all four values are set; otherwise Brevo is used. In EmailJS: add an email service, create a template whose To address is {{to_email}}, Subject is {{subject}} and body is {{{message_html}}}, and turn on Account → Security → \"Allow EmailJS API for non-browser applications\".",
+      "Sends the welcome email when a user is created and the forgot-password link. Used when all four values are set and Resend is not; otherwise Brevo is used. In EmailJS: add an email service, create a template whose To address is {{to_email}}, Subject is {{subject}} and body is {{{message_html}}}, and turn on Account → Security → \"Allow EmailJS API for non-browser applications\".",
     fields: [
       { key: "EMAILJS_SERVICE_ID", label: "Service ID", kind: "text", placeholder: "service_xxxxxxx", help: "EmailJS → Email Services.", link: "https://dashboard.emailjs.com/admin" },
       { key: "EMAILJS_TEMPLATE_ID", label: "Template ID", kind: "text", placeholder: "template_xxxxxxx", help: "EmailJS → Email Templates. Variables sent: to_email, to_name, subject, message_html, message.", link: "https://dashboard.emailjs.com/admin/templates" },
@@ -142,6 +150,7 @@ export function checkConfigValue(f: ConfigField, v: string): string | null {
   if (/[\r\n]/.test(v)) return "Must be a single line";
   if (f.kind === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return "Enter a valid email address";
   if (f.kind === "number" && !/^\d{1,7}$/.test(v)) return "Enter a whole number";
+  if (f.kind === "switch" && v !== "on" && v !== "off") return "Choose on or off";
   if (f.kind === "repo" && !/^[\w.-]+\/[\w.-]+$/.test(v)) return "Use the form owner/name";
   return null;
 }

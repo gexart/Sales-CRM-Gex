@@ -3,6 +3,7 @@ import type { AppEnv, Env } from "../env";
 import { newId, now } from "../lib/util";
 import { syncGithubReleaseIfDue } from "./app-releases";
 import { autopilotTick } from "../autopilot/engine";
+import { emailNotifications } from "../lib/notify-email";
 
 export const notificationRoutes = new Hono<AppEnv>();
 
@@ -54,4 +55,6 @@ export async function scheduled(env: Env) {
     db.prepare("DELETE FROM notifications WHERE created_at < ? AND read_at IS NOT NULL").bind(new Date(Date.now() - 60 * 86400_000).toISOString()),
   );
   for (let i = 0; i < stmts.length; i += 90) await db.batch(stmts.slice(i, i + 90));
+  // After the reminders above are written, so they go out in the same run.
+  await emailNotifications(env);
 }

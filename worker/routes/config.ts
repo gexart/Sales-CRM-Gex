@@ -7,6 +7,8 @@ import { clientIp, requireRole } from "../lib/auth";
 import { encryptSecret, invalidateSettings } from "../lib/settings";
 import { CONFIG_FIELDS, CONFIG_SECTIONS, checkConfigValue } from "../../shared/config";
 import { now } from "../lib/util";
+import { setNotifyMark } from "../lib/notify-email";
+import { resendSend } from "../lib/resend";
 
 export const configRoutes = new Hono<AppEnv>();
 configRoutes.use("*", requireRole("admin"));
@@ -79,6 +81,24 @@ configRoutes.put("/", async (c) => {
   // Values are never written to the audit log, only which settings changed.
   stmts.push(auditStmt(c.env.DB, { actorId: user.id, action: "settings_update", entityType: "settings", entityId: null, summary: `Updated ${changed.join(", ")}`.slice(0, 500), ip: clientIp(c) }));
   await c.env.DB.batch(stmts);
+  // Switching notification emails on starts from this moment, never from old history.
+  if (values.NOTIFY_EMAIL === "on") await setNotifyMark(c.env.DB, `${t}|`);
   invalidateSettings();
   return c.json({ data: { ok: true, changed } });
+});
+
+const testSchema = z.object({ to: z.string().email().max(200).optional() });
+
+/** Sends one real message with the saved Resend settings, so a wrong key or unverified domain shows up at once. */
+configRoutes.post("/test-email", async (c) => {
+  const user = c.get("user");
+  const to = (await parseJson(c, testSchema)).to ?? user.email;
+  const app = c.env.APP_NAME || "Gexart One";
+  try {
+    await resendSend(c.env, { to, subject: `Test email from ${app}`, text: `Resend is set up correctly for ${app}.`, html: `<p>Resend is set up correctly.</p>` });
+  } catch (e) {
+    throw new ApiError(400, "provider_error", e instanceof Error ? e.message.slice(0, 220) : "Resend did not accept the message");
+  }
+  await auditStmt(c.env.DB, { actorId: user.id, action: "email_test", entityType: "settings", entityId: null, summary: `Sent a Resend test email to ${to}`, ip: clientIp(c) }).run();
+  return c.json({ data: { ok: true, to } });
 });

@@ -24,6 +24,8 @@ export interface Env {
   RESEND_API_KEY?: string;
   RESEND_SENDER_EMAIL?: string;
   RESEND_SENDER_NAME?: string;
+  /** "on" emails staff their new notifications through Resend. */
+  NOTIFY_EMAIL?: string;
   AGENCY_CRM_HOOK_URL?: string;
   AGENCY_CRM_PUSH?: string;
   /** Direct address of the CRM, tried when its main address answers a Cloudflare 52x error */

@@ -110,7 +110,7 @@ userRoutes.post("/:id/send-link", requireRole("admin"), async (c) => {
   const u = await c.env.DB.prepare("SELECT id, email, name, role, status, last_login_at FROM users WHERE id = ?").bind(id).first<Record<string, string | null>>();
   if (!u) throw notFound("User");
   if (u.status !== "active") throw new ApiError(409, "user_disabled", "This user is disabled");
-  if (!emailConfigured(c.env)) throw new ApiError(400, "not_configured", "Email is not set up. Add the EmailJS (or Brevo) details in Settings → Configuration.");
+  if (!emailConfigured(c.env)) throw new ApiError(400, "not_configured", "Email is not set up. Add the Resend key and sender in Settings → Configuration.");
   const base = appBaseUrl(c.env, c.req.url);
   const first = !u.last_login_at;
   const token = await issueLinkToken(c.env.DB, id, first ? "welcome" : "reset", clientIp(c));

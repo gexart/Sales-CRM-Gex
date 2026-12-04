@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { brevoSend } from "../lib/providers";
+import { resendSend } from "../lib/resend";
 import { gmailSend, type Mailbox } from "../lib/gmail";
 import { recordAudit } from "./access";
 
@@ -31,13 +32,7 @@ export async function sendClientEmail(env: Env, m: { to: string; toName?: string
         return { sent: true, provider: "brevo" };
       }
       if (p === "resend") {
-        if (!env.RESEND_API_KEY || !env.RESEND_SENDER_EMAIL) throw new Error("Resend needs RESEND_API_KEY and RESEND_SENDER_EMAIL");
-        const res = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-          body: JSON.stringify({ from: `${env.RESEND_SENDER_NAME || "Gexart"} <${env.RESEND_SENDER_EMAIL}>`, to: [m.to], subject: m.subject, html: m.html, text: m.text }),
-        });
-        if (!res.ok) throw new Error(`Resend answered ${res.status}: ${(await res.text()).slice(0, 160)}`);
+        await resendSend(env, { to: m.to, subject: m.subject, html: m.html, text: m.text });
         return { sent: true, provider: "resend" };
       }
     } catch (e) {

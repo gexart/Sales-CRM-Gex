@@ -238,7 +238,7 @@ function UsersAdmin() {
                     icon={Mail}
                     disabled={!emailEnabled || u.status !== "active"}
                     loading={sendLink.isPending && sendLink.variables === u.id}
-                    title={!emailEnabled ? "Set up EmailJS or Brevo in Configuration first" : u.last_login_at ? "Email a link to set a new password" : "Resend the welcome email"}
+                    title={!emailEnabled ? "Set up Resend email in Configuration first" : u.last_login_at ? "Email a link to set a new password" : "Resend the welcome email"}
                     onClick={() => sendLink.mutate(u.id)}
                   >
                     {u.last_login_at ? "Send reset link" : "Resend invite"}
@@ -300,7 +300,7 @@ function UsersAdmin() {
             <span>
               <span className="font-medium text-ink">Email a welcome message</span>
               <span className="block text-muted">
-                {emailEnabled ? "Sends a one-time link (valid 72 hours) so they can choose their own password. The temporary password is never emailed." : "Add the EmailJS (or Brevo) details in Settings → Configuration to enable welcome emails."}
+                {emailEnabled ? "Sends a one-time link (valid 72 hours) so they can choose their own password. The temporary password is never emailed." : "Add the Resend key and sender in Settings → Configuration to enable welcome emails."}
               </span>
             </span>
           </label>

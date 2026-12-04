@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ExternalLink, Eye, EyeOff, KeyRound, Lock, RotateCcw, Sparkles, XCircle } from "lucide-react";
 import { api, ApiError } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { dateTime } from "../lib/format";
 import { checkConfigValue, type ConfigField, type ConfigSection } from "../../shared/config";
 import { CopyButton } from "../components/outreach";
@@ -155,6 +156,7 @@ export function ConfigurationSettings() {
                 />
               ))}
             </div>
+            {s.id === "resend" && <ResendTest ready={["RESEND_API_KEY", "RESEND_SENDER_EMAIL"].every((k) => values.get(k)?.source !== "none")} unsaved={dirty > 0} />}
             {s.id === "email" && data.brevo_webhook_url && (
               <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3 text-xs">
                 <span className="font-medium">Brevo webhook URL</span>
@@ -203,7 +205,9 @@ function FieldRow({ f, v, draft, error, test, onChange, onReset }: { f: ConfigFi
         )}
       </div>
 
-      {secret && !editing && !removing && v.source !== "none" ? (
+      {f.kind === "switch" ? (
+        <Switch id={`cfg-${f.key}`} on={(editing ? draft : v.value) === "on"} onChange={(on) => onChange(on ? "on" : "off")} />
+      ) : secret && !editing && !removing && v.source !== "none" ? (
         <div className="flex h-9 items-center gap-2 rounded-md border border-line bg-canvas pr-1 pl-3 text-[13px]">
           <Lock className="size-3.5 text-muted" />
           <span className="flex-1 font-mono text-xs tracking-wider text-muted">{v.preview}</span>
@@ -255,6 +259,36 @@ function FieldRow({ f, v, draft, error, test, onChange, onReset }: { f: ConfigFi
           {v.updated_at && v.source === "crm" && !editing && <span className="text-stone-400"> · Updated {dateTime(v.updated_at)}{v.updated_by ? ` by ${v.updated_by}` : ""}</span>}
         </p>
       )}
+    </div>
+  );
+}
+
+function Switch({ id, on, onChange }: { id: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex h-9 items-center gap-2.5">
+      <button id={id} type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className={cn("relative h-6 min-h-0! w-11 shrink-0 rounded-full transition-colors", on ? "bg-brand-500" : "bg-slate-400/60")}>
+        <span className={cn("absolute top-0.5 left-0.5 size-5 rounded-full bg-snow shadow transition-transform", on && "translate-x-5")} />
+      </button>
+      <span className="text-xs text-muted">{on ? "On" : "Off"}</span>
+    </div>
+  );
+}
+
+function ResendTest({ ready, unsaved }: { ready: boolean; unsaved: boolean }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [to, setTo] = useState(user?.email ?? "");
+  const send = useMutation({
+    mutationFn: () => api.post<{ data: { to: string } }>("/settings/config/test-email", { to: to.trim() }),
+    onSuccess: (r) => toast("success", `Test email sent to ${r.data.to}`),
+    onError: (e) => toast("error", (e as Error).message),
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3 text-xs">
+      <label htmlFor="resend-test" className="w-full font-medium sm:w-auto">Send a test to</label>
+      <input id="resend-test" type="email" className="input h-9 min-w-0 flex-1" value={to} onChange={(e) => setTo(e.target.value)} />
+      <Button size="sm" className="h-9" loading={send.isPending} disabled={!ready || unsaved || !to.trim()} onClick={() => send.mutate()}>Send test email</Button>
+      {(!ready || unsaved) && <span className="w-full text-muted">{unsaved ? "Save your changes first." : "Add the API key and sender email, then save."}</span>}
     </div>
   );
 }
