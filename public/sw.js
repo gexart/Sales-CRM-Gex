@@ -1,7 +1,7 @@
 /* Gexart service worker: makes the installed app open instantly and show its shell with no signal.
    It never caches /api (money and customer data are always live) and never serves stale data for API calls. */
-const VERSION = "gx-shell-v2";
-const SHELL = ["/", "/manifest.webmanifest", "/icon-v3-192.png"];
+const VERSION = "gx-shell-v3";
+const SHELL = ["/", "/manifest.webmanifest", "/icon-v4-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

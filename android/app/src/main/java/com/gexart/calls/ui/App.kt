@@ -138,7 +138,7 @@ fun GexartApp(requested: MutableState<String?>) {
     }
     androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
         when (val a = auth) {
-            Auth.Checking -> Box(Modifier.fillMaxSize().background(Midnight), Alignment.Center) { Image(painterResource(R.drawable.splash_logo), null, Modifier.size(150.dp)) }
+            Auth.Checking -> Box(Modifier.fillMaxSize().background(Midnight), Alignment.Center) { Image(painterResource(R.drawable.app_logo), null, Modifier.size(150.dp)) }
             is Auth.Failed -> Box(Modifier.fillMaxSize(), Alignment.Center) { Notice(a.why, "Try again") { attempt++ } }
             Auth.SignedOut -> Login { attempt++ }
             is Auth.In -> {
@@ -165,7 +165,7 @@ private fun Login(onDone: () -> Unit) {
     var show by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.fillMaxWidth().background(Midnight).padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(R.drawable.splash_logo), null, Modifier.size(110.dp))
+            Image(painterResource(R.drawable.app_logo), null, Modifier.size(110.dp))
             Text("Gexart One", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("CRM, billing and calls in one place", color = Color(0xFF93A0BC), fontSize = 13.sp)
         }
@@ -271,7 +271,7 @@ private fun Home() {
 @Composable
 private fun Header() {
     Row(Modifier.fillMaxWidth().background(Midnight).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.splash_logo), null, Modifier.size(38.dp))
+        Image(painterResource(R.drawable.app_logo), null, Modifier.size(38.dp))
         Spacer(Modifier.width(8.dp))
         Text("Gexart One", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
     }
@@ -283,7 +283,7 @@ private fun SectionSwitch(where: Where) {
     val initial = LocalSession.current.name.take(1).uppercase()
     Column(Modifier.fillMaxWidth().background(Midnight)) {
         Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.splash_logo), null, Modifier.size(36.dp))
+            Image(painterResource(R.drawable.app_logo), null, Modifier.size(36.dp))
             Spacer(Modifier.width(8.dp))
             Text("Gexart One", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF22304D)).clickable { where.go(where.billing, 4) }, Alignment.Center) { Text(initial, color = Color.White, fontWeight = FontWeight.Bold) }

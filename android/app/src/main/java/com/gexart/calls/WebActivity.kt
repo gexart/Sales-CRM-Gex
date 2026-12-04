@@ -158,7 +158,7 @@ class WebActivity : Activity() {
         cover = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#0B1120"))
             isClickable = true
-            addView(ImageView(this@WebActivity).apply { setImageResource(R.drawable.splash_logo) }, FrameLayout.LayoutParams(dp(140), dp(140), Gravity.CENTER))
+            addView(ImageView(this@WebActivity).apply { setImageResource(R.drawable.app_logo) }, FrameLayout.LayoutParams(dp(140), dp(140), Gravity.CENTER))
         }
         val bar = TextView(this).apply {
             text = "←  Back to Gexart One"
