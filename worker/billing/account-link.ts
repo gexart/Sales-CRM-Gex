@@ -53,7 +53,10 @@ export async function ensureCustomerForAccount(
 ): Promise<{ partyId: string; created: boolean }> {
   const stub = stubForCompany(env, companyId);
   const existing = await env.DB.prepare("SELECT party_id FROM billing_party_links WHERE account_id = ?").bind(accountId).first<{ party_id: string }>();
-  if (existing) return { partyId: existing.party_id, created: false };
+  if (existing) {
+    if (await stub.getParty(existing.party_id)) return { partyId: existing.party_id, created: false };
+    await env.DB.prepare("DELETE FROM billing_party_links WHERE account_id = ?").bind(accountId).run(); // that customer was deleted
+  }
 
   const a = await env.DB.prepare("SELECT * FROM accounts WHERE id = ? AND archived_at IS NULL").bind(accountId).first<Record<string, string | null>>();
   if (!a) throw new ApiError(404, "not_found", "Account not found");

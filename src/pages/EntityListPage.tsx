@@ -184,7 +184,7 @@ export function EntityListPage({ cfg, headerExtra, toolbarExtra, presets, view, 
       <PageHeader
         title={cfg.plural}
         icon={cfg.icon}
-        subtitle={meta ? `${meta.total.toLocaleString()} ${meta.total === 1 ? cfg.label.toLowerCase() : cfg.plural.toLowerCase()}${archived === "1" ? " archived" : ""}` : " "}
+        subtitle={meta ? `${meta.total.toLocaleString()} ${meta.total === 1 ? cfg.label.toLowerCase() : cfg.plural.toLowerCase()}${archived === "1" ? " deleted" : ""}` : " "}
         actions={
           <>
             {headerExtra}
@@ -221,7 +221,7 @@ export function EntityListPage({ cfg, headerExtra, toolbarExtra, presets, view, 
                 onChange={(e) => update({ archived: e.target.value || null })}
                 options={[
                   { value: "", label: "Active" },
-                  { value: "1", label: "Archived" },
+                  { value: "1", label: "Deleted" },
                   { value: "all", label: "All" },
                 ]}
               />

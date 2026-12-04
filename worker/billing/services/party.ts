@@ -128,6 +128,15 @@ export class PartyService {
   }
 
   delete(id: string): boolean {
+    // Someone who still owes money (or is owed) must not drop out of the books' lists.
+    const open = Number(
+      this.sql.exec(
+        `SELECT (SELECT COUNT(*) FROM invoices WHERE party_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID') AND balance_amount_paise > 0)
+              + (SELECT COUNT(*) FROM purchase_bills WHERE party_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')) AS n`,
+        id, id,
+      ).toArray()[0]?.n ?? 0,
+    );
+    if (open > 0) throw new Error(`This party has ${open} unpaid bill${open === 1 ? '' : 's'}. Record the payment or cancel ${open === 1 ? 'it' : 'them'} first.`);
     const now = new Date().toISOString();
     this.sql.exec(`UPDATE parties SET deleted_at = ?, updated_at = ? WHERE id = ?`, now, now, id);
     return true;

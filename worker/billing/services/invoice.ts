@@ -430,7 +430,7 @@ export class InvoiceService {
     if (!days.length) return [];
     return this.sql.exec(
       `SELECT id, email FROM (
-         SELECT id, due_date, TRIM(COALESCE((SELECT email FROM parties WHERE parties.id = invoices.party_id), '')) AS email
+         SELECT id, due_date, TRIM(COALESCE((SELECT email FROM parties WHERE parties.id = invoices.party_id AND parties.deleted_at IS NULL), '')) AS email
          FROM invoices WHERE status IN ('UNPAID', 'PARTIALLY_PAID') AND balance_amount_paise > 0 AND substr(due_date, 1, 10) IN (${days.map(() => '?').join(',')})
        ) WHERE email != '' ORDER BY due_date LIMIT 200`,
       ...days,

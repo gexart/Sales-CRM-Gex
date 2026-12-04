@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Package, Pencil, Plus, Search, Users } from "lucide-react";
+import { Package, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { PageHeader } from "../../components/layout";
 import { useDebounced } from "../../components/forms";
 import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, Select, Skeleton, Tabs, useToast } from "../../components/ui";
@@ -39,6 +39,12 @@ export function PartiesPage() {
     }
   };
   const close = () => (setAdd(false), setEditing(null), setF(blank));
+  const [gone, setGone] = useState<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const removeParty = useMutation({
+    mutationFn: (id: string) => bill.del(`/masters/parties/${id}`),
+    onSuccess: () => (toast("success", "Deleted"), setGone(null), qc.invalidateQueries({ queryKey: ["billing-parties"] })),
+    onError: (e) => (toast("error", errMsg(e)), setGone(null)),
+  });
   /** Every CRM account with a won deal becomes a customer here (this also happens by itself when a deal is won). */
   const syncWon = useMutation({
     mutationFn: () => access.post("/from-account/sync-won", {}),
@@ -66,12 +72,16 @@ export function PartiesPage() {
                 <div className="min-w-0 flex-1"><div className="truncate font-medium">{p.name}</div><div className="mt-0.5 text-xs text-muted"><PhoneActions phone={p.phone} greeting={`Hello ${p.name},`} />{p.gstin ? ` · ${p.gstin}` : ""}</div></div>
                 {p.creditDays ? <Badge>{p.creditDays} days credit</Badge> : null}
                 {can("parties.manage") && <button type="button" aria-label={`Edit ${p.name}`} className="flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={() => openEdit(p.id)}><Pencil className="size-4" /></button>}
+                {can("parties.manage") && <button type="button" aria-label={`Delete ${p.name}`} className="flex size-9 shrink-0 items-center justify-center rounded-md text-red-600 hover:bg-red-50" onClick={() => setGone(p)}><Trash2 className="size-4" /></button>}
               </div>
             ))}
           </Card>
         )}
       </div>
       {can("parties.manage") && <Fab onClick={() => setAdd(true)} label="Add party" />}
+      <Dialog open={!!gone} onClose={() => setGone(null)} title={`Delete ${type === "CUSTOMER" ? "customer" : "vendor"}?`} footer={<><Button onClick={() => setGone(null)}>Keep it</Button><Button variant="danger" loading={removeParty.isPending} onClick={() => removeParty.mutate(gone.id)}>Delete</Button></>}>
+        <p className="text-[13px] text-muted"><b>{gone?.name}</b> is removed from your {type === "CUSTOMER" ? "customers" : "vendors"} and can no longer be picked on new bills. Bills already made keep the name. Someone with unpaid bills cannot be deleted.</p>
+      </Dialog>
       <Dialog open={add} onClose={close} title={editing ? "Edit details" : type === "CUSTOMER" ? "New customer" : "New vendor"} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.name || f.phone.replace(/\D/g, "").length < 10} onClick={() => save.mutate()}>Save</Button></>}>
         <div className="space-y-3">
           <Field label="Name" required><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>

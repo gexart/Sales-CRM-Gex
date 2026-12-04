@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Archive, ArchiveRestore, Briefcase, Building2, ChevronDown, ClipboardList, ExternalLink, FileSearch, FileText, Gauge, Globe,
-  Lightbulb, ListChecks, Mail, MapPin, Package, Pencil, Phone, Plus, Presentation, Send, Sparkles, Target, UserSearch, Users,
+  ArchiveRestore, Briefcase, Building2, ChevronDown, ClipboardList, ExternalLink, FileSearch, FileText, Gauge, Globe,
+  Lightbulb, ListChecks, Mail, MapPin, Package, Pencil, Phone, Plus, Presentation, Send, Sparkles, Target, UserSearch, Users, Trash2,
 } from "lucide-react";
 import { api, ApiError, qs, type Page, type Row } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -155,7 +155,7 @@ function AccountHeader({ a, onTab }: { a: Row; onTab: (t: Tab) => void }) {
             {a.name}
             <StatusBadge value={a.status} label={E.labelOf(E.ACCOUNT_STATUSES, a.status)} />
             {a.qualification && <StatusBadge value={a.qualification} label={E.labelOf(E.QUALIFICATION_LEVELS, a.qualification)} />}
-            {a.archived_at && <Badge>Archived</Badge>}
+            {a.archived_at && <Badge>Deleted</Badge>}
           </h1>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {a.website && (
@@ -170,8 +170,8 @@ function AccountHeader({ a, onTab }: { a: Row; onTab: (t: Tab) => void }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button icon={a.archived_at ? ArchiveRestore : Archive} onClick={() => (a.archived_at ? archive.mutate(false) : setConfirmArchive(true))} className="max-md:hidden">
-            {a.archived_at ? "Restore" : "Archive"}
+          <Button icon={a.archived_at ? ArchiveRestore : Trash2} onClick={() => (a.archived_at ? archive.mutate(false) : setConfirmArchive(true))} className="max-md:hidden">
+            {a.archived_at ? "Restore" : "Delete"}
           </Button>
           <Button icon={Pencil} onClick={() => setEditing(true)}>
             Edit
@@ -267,9 +267,9 @@ function AccountHeader({ a, onTab }: { a: Row; onTab: (t: Tab) => void }) {
       <ConfirmDialog
         open={confirmArchive}
         onClose={() => setConfirmArchive(false)}
-        title="Archive account?"
-        body="The account is hidden from lists. Contacts, opportunities, audits and history stay linked, and you can restore it."
-        confirmLabel="Archive"
+        title="Delete account?"
+        body="The account is removed from all lists. Contacts, opportunities, audits and history stay linked, so it can be restored from the Deleted filter."
+        confirmLabel="Delete"
         loading={archive.isPending}
         onConfirm={() => archive.mutate(true, { onSuccess: () => setConfirmArchive(false) })}
       />

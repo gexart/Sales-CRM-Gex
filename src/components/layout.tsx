@@ -535,7 +535,7 @@ export function AppShell() {
 export function PageHeader({ title, crumbs, actions, subtitle, icon: Icon }: { title: ReactNode; crumbs?: { label: string; to?: string }[]; actions?: ReactNode; subtitle?: ReactNode; icon?: LucideIcon }) {
   return (
     <div className="flex flex-wrap items-end gap-3 px-4 pt-4 pb-3 sm:px-6">
-      <div className="min-w-0 flex-1 max-sm:basis-full">
+      <div className="min-w-0 flex-auto max-sm:basis-full">
         {crumbs && (
           <nav aria-label="Breadcrumb" className="mb-1 flex items-center gap-1 text-xs text-muted">
             {crumbs.map((c, i) => (

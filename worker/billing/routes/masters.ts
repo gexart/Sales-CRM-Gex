@@ -111,7 +111,11 @@ mastersRoutes.put('/parties/:id', async (c) => {
 mastersRoutes.delete('/parties/:id', async (c) => {
   const stub = c.get('businessStub');
   const id = c.req.param('id');
-  await stub.deleteParty(id);
+  try {
+    await stub.deleteParty(id);
+  } catch (err: any) {
+    return c.json({ error: String(err.message || 'Could not delete').replace(/^Error: /, '') }, 400);
+  }
   return c.json({ success: true });
 });
 

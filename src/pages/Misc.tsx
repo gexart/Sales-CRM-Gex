@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, KeyRound, Mail, Package, Pencil, Plug, Plus, ShieldCheck, UserCog, Users } from "lucide-react";
+import { Trash2, BarChart3, KeyRound, Mail, Package, Pencil, Plug, Plus, ShieldCheck, UserCog, Users } from "lucide-react";
 import { api, ApiError, type Row } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import * as E from "../../shared/enums";
@@ -184,6 +184,12 @@ function UsersAdmin() {
   const [sendWelcome, setSendWelcome] = useState(true);
   const [editing, setEditing] = useState<Row | null>(null);
   const [editForm, setEditForm] = useState({ name: "", email: "" });
+  const [removing, setRemoving] = useState<Row | null>(null);
+  const remove = useMutation({
+    mutationFn: (id: string) => api.del(`/users/${id}`),
+    onSuccess: () => (qc.invalidateQueries({ queryKey: ["users"] }), setRemoving(null), toast("success", "User deleted")),
+    onError: (e) => (setRemoving(null), toast("error", (e as Error).message)),
+  });
   const sendLink = useMutation({
     mutationFn: (id: string) => api.post(`/users/${id}/send-link`),
     onSuccess: () => toast("success", "Email sent"),
@@ -205,7 +211,7 @@ function UsersAdmin() {
       setForm({ name: "", email: "", role: "rep", password: "" });
       const mail = r.data.welcome_email as { sent: boolean; reason?: string } | null;
       if (mail?.sent) toast("success", `User created. A welcome email with a set-password link was sent to ${r.data.email}.`);
-      else if (mail) toast("error", `User created, but the welcome email was not sent: ${mail.reason ?? "unknown error"}. Share the temporary password securely instead.`);
+      else if (mail) toast("error", `User created, but the welcome email was not sent: ${mail.reason ?? "unknown error"}. Use "Resend invite" once email works.`);
       else toast("success", "User created. Share the temporary password securely.");
     },
   });
@@ -243,6 +249,16 @@ function UsersAdmin() {
                   >
                     {u.last_login_at ? "Send reset link" : "Resend invite"}
                   </Button>
+                  {u.id !== me!.id && (
+                    <>
+                      <Button size="sm" className="ml-1.5" onClick={() => update.mutate({ id: u.id, body: { status: u.status === "active" ? "disabled" : "active" } })}>
+                        {u.status === "active" ? "Deactivate" : "Activate"}
+                      </Button>
+                      <Button size="sm" variant="danger" icon={Trash2} className="ml-1.5" onClick={() => setRemoving(u)}>
+                        Delete
+                      </Button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
@@ -252,6 +268,9 @@ function UsersAdmin() {
       <div className="border-t border-line px-4 py-3 text-xs text-muted">
         <ShieldCheck className="mr-1 inline size-3.5" /> Administrators manage users and integrations. Managers see all sales records and reports. Sales reps see records they own (and contacts/deals under accounts they own).
       </div>
+      <Dialog open={!!removing} onClose={() => setRemoving(null)} title="Delete this user?" footer={<><Button onClick={() => setRemoving(null)}>Keep user</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(String(removing!.id))}>Delete user</Button></>}>
+        <p className="text-[13px] text-muted"><b>{removing?.name}</b> ({removing?.email}) is signed out everywhere and cannot sign in again. Their accounts, contacts, deals and tasks move to you, and the email address can be used again. Old invoices, calls and the audit log keep the name. This cannot be undone; to pause someone instead, use Deactivate.</p>
+      </Dialog>
       <Dialog
         open={!!editing}
         onClose={() => setEditing(null)}
@@ -292,7 +311,7 @@ function UsersAdmin() {
           <Field label="Name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Email"><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
           <Field label="Role"><Select options={E.ROLES.options} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} /></Field>
-          <Field label="Temporary password" help="At least 10 characters. It works straight away; the welcome email lets them replace it with their own.">
+          <Field label={emailEnabled && sendWelcome ? "Temporary password (optional)" : "Temporary password"} help={emailEnabled && sendWelcome ? "Leave it empty and they choose their own from the welcome email. If you type one, at least 10 characters." : "At least 10 characters. It works straight away."}>
             <PasswordInput autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           </Field>
           <label className={`flex items-start gap-2 rounded-md border border-line p-2.5 text-xs ${emailEnabled ? "cursor-pointer" : "opacity-60"}`}>

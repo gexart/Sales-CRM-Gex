@@ -370,7 +370,7 @@ export function useArchive(route: string, id: string) {
     onSuccess: (_r, archive) => {
       invalidateRecord(qc);
       qc.invalidateQueries({ queryKey: [route] });
-      toast("success", archive ? "Archived. History is kept and it can be restored." : "Restored");
+      toast("success", archive ? "Deleted. History is kept and it can be restored." : "Restored");
     },
     onError: (e) => toast("error", e instanceof ApiError ? e.message : "Could not update"),
   });

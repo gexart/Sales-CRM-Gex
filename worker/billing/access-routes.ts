@@ -128,7 +128,7 @@ billingAccessRoutes.get("/users", async (c) => {
   await need(c, "roles.manage");
   const rows = await c.env.DB.prepare(
     `SELECT u.id, u.name, u.email, u.role AS crm_role, u.status, u.billing_role_id, r.name AS billing_role_name, u.billing_extra_permissions AS extra, u.billing_denied_permissions AS denied
-     FROM users u LEFT JOIN billing_roles r ON r.id = u.billing_role_id ORDER BY u.name`,
+     FROM users u LEFT JOIN billing_roles r ON r.id = u.billing_role_id WHERE u.deleted_at IS NULL ORDER BY u.name`,
   ).all<Record<string, unknown>>();
   return c.json({ data: (rows.results ?? []).map(({ extra, denied, ...u }) => ({ ...u, extra: jsonArr(extra), denied: jsonArr(denied) })) });
 });

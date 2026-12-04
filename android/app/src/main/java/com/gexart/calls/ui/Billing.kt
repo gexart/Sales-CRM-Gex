@@ -196,11 +196,16 @@ fun PartyScreen(id: String) {
     val context = LocalContext.current
     val me = LocalSession.current
     var editing by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    val action = rememberAction()
     val party = rememberRemote("/billing/masters/parties/$id")
     val bills = rememberRemote(if (me.can("invoice.view")) "/billing/sales/invoices?partyId=$id&limit=100" else null)
     val p = party.data?.let { it.optJSONObject("party") ?: it }
     Page(p?.str("name")?.trim() ?: "Party", { nav.popBackStack() }, actions = {
-        if (p != null && me.can("parties.manage")) IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Edit") }
+        if (p != null && me.can("parties.manage")) {
+            IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Edit") }
+            IconButton(onClick = { removing = true }) { Icon(Icons.Filled.Delete, "Delete") }
+        }
     }) { pad ->
         Feed(party, Modifier.padding(pad)) { root ->
             val d = root.optJSONObject("party") ?: root
@@ -228,6 +233,9 @@ fun PartyScreen(id: String) {
         }
     }
     if (editing && p != null) PartyDialog(p, { editing = false }) { editing = false; party.reload() }
+    if (removing && p != null) FormDialog("Delete ${p.str("name").trim()}?", "Delete", action.busy, onDismiss = { removing = false }, onConfirm = {
+        action.run { Api.delete("/billing/masters/parties/$id"); removing = false; nav.popBackStack() }
+    }) { Text("Old bills keep the name. Someone with unpaid bills cannot be deleted.") }
 }
 
 @Composable

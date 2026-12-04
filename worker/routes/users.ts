@@ -13,7 +13,7 @@ const PUBLIC = "id, email, name, role, status, timezone, last_login_at, created_
 /** Directory for owner pickers; admins may pass all=1 to include disabled users. */
 userRoutes.get("/", async (c) => {
   const all = c.req.query("all") === "1" && c.get("user").role === "admin";
-  const r = await c.env.DB.prepare(`SELECT ${PUBLIC} FROM users ${all ? "" : "WHERE status = 'active'"} ORDER BY name`).all();
+  const r = await c.env.DB.prepare(`SELECT ${PUBLIC} FROM users WHERE deleted_at IS NULL ${all ? "" : "AND status = 'active'"} ORDER BY name`).all();
   return c.json({ data: r.results });
 });
 
@@ -58,7 +58,10 @@ userRoutes.patch("/me", async (c) => {
 
 userRoutes.post("/", requireRole("admin"), async (c) => {
   const input = await parseJson(c, userInviteSchema);
-  const pw = await hashPassword(input.password);
+  if (!input.password && !(input.send_welcome && emailConfigured(c.env)))
+    throw new ApiError(400, "validation_error", "Type a temporary password, or switch on the welcome email so they can set their own");
+  // Without a typed password the account gets a random one nobody knows; the emailed link replaces it.
+  const pw = await hashPassword(input.password || `${crypto.randomUUID()}${crypto.randomUUID()}`);
   const id = newId();
   const t = now();
   await c.env.DB.batch([
@@ -134,7 +137,7 @@ userRoutes.post("/:id/send-link", requireRole("admin"), async (c) => {
 userRoutes.patch("/:id", requireRole("admin"), async (c): Promise<Response> => {
   const id = c.req.param("id");
   const input = await parseJson(c, userUpdateSchema);
-  const existing = await c.env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<Record<string, unknown>>();
+  const existing = await c.env.DB.prepare("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL").bind(id).first<Record<string, unknown>>();
   if (!existing) throw notFound("User");
   const demoting = (input.role && input.role !== "admin") || input.status === "disabled";
   if (existing.role === "admin" && existing.status === "active" && demoting) {
@@ -182,4 +185,38 @@ userRoutes.patch("/:id", requireRole("admin"), async (c): Promise<Response> => {
   if (input.status === "disabled" || input.password) stmts.push(c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id));
   await c.env.DB.batch(stmts);
   return c.json({ data: await c.env.DB.prepare(`SELECT ${PUBLIC} FROM users WHERE id = ?`).bind(id).first() });
+});
+
+/** Tables whose open work moves to the administrator who deletes a user, so nothing is left without an owner. */
+const OWNED = ["accounts", "contacts", "prospects", "opportunities", "tasks", "campaigns"] as const;
+
+/**
+ * Admin: delete a user for good. They are signed out everywhere, their phones are unlinked, their email address is free
+ * to use again and they leave every user list. The row itself stays (nameless of any way to sign in) because invoices,
+ * calls and the audit log point at it.
+ */
+userRoutes.delete("/:id", requireRole("admin"), async (c) => {
+  const id = c.req.param("id");
+  const me = c.get("user");
+  if (id === me.id) throw new ApiError(409, "own_account", "You cannot delete your own account. Ask another administrator.");
+  const db = c.env.DB;
+  const u = await db.prepare("SELECT email, name, role, status FROM users WHERE id = ? AND deleted_at IS NULL").bind(id).first<{ email: string; name: string; role: string; status: string }>();
+  if (!u) throw notFound("User");
+  if (u.role === "admin" && u.status === "active") {
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'active'").first<{ n: number }>();
+    if ((n?.n ?? 0) <= 1) throw new ApiError(409, "last_admin", "At least one active administrator is required");
+  }
+  const t = now();
+  await db.batch([
+    db.prepare(
+      "UPDATE users SET status = 'disabled', deleted_at = ?, updated_at = ?, email = ?, name = ?, password_hash = '', password_salt = '', billing_role_id = NULL, billing_extra_permissions = '[]', billing_denied_permissions = '[]' WHERE id = ?",
+    ).bind(t, t, `deleted-${id}@deleted.invalid`, `${u.name} (deleted)`, id),
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
+    db.prepare("DELETE FROM password_resets WHERE user_id = ?").bind(id),
+    db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(id),
+    db.prepare("UPDATE devices SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL").bind(t, id),
+    ...OWNED.map((table) => db.prepare(`UPDATE ${table} SET owner_id = ? WHERE owner_id = ?`).bind(me.id, id)),
+    auditStmt(db, { actorId: me.id, action: "delete", entityType: "user", entityId: id, summary: `Deleted user ${u.email} (${u.name}); their records moved to ${me.name}`, ip: clientIp(c) }),
+  ]);
+  return c.json({ data: { id } });
 });

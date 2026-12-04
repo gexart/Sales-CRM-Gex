@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, Briefcase, CheckCircle2, ListOrdered, Megaphone, Package, Pencil, Phone, Send, Telescope, UserSearch, Zap } from "lucide-react";
+import { ArchiveRestore, Briefcase, CheckCircle2, ListOrdered, Megaphone, Package, Pencil, Phone, Send, Telescope, Trash2, UserSearch, Zap } from "lucide-react";
 import { EnrollDialog, OutreachComposer } from "../components/outreach";
 import { OutreachList } from "./Outreach";
 import { EnrichmentDialog, QualificationCard } from "./Prospecting";
@@ -67,7 +67,7 @@ export function RecordDetailPage({ cfg, crumb }: { cfg: EntityConfig; crumb: { l
         crumbs={[crumb, { label: cfg.titleOf(r) }]}
         title={
           <span className="flex items-center gap-2">
-            {cfg.titleOf(r)} {statusOf(cfg, r)} {r.archived_at && <Badge>Archived</Badge>}
+            {cfg.titleOf(r)} {statusOf(cfg, r)} {r.archived_at && <Badge>Deleted</Badge>}
           </span>
         }
         subtitle={cfg.subtitleOf?.(r)}
@@ -75,8 +75,8 @@ export function RecordDetailPage({ cfg, crumb }: { cfg: EntityConfig; crumb: { l
           canWrite && (
             <>
               <EntityActions cfg={cfg} r={r} />
-              <Button icon={r.archived_at ? ArchiveRestore : Archive} onClick={() => (r.archived_at ? archive.mutate(false) : setConfirmArchive(true))}>
-                {r.archived_at ? "Restore" : "Archive"}
+              <Button icon={r.archived_at ? ArchiveRestore : Trash2} onClick={() => (r.archived_at ? archive.mutate(false) : setConfirmArchive(true))}>
+                {r.archived_at ? "Restore" : "Delete"}
               </Button>
               <Button variant="primary" icon={Pencil} onClick={() => setEditing(true)}>
                 Edit
@@ -106,9 +106,9 @@ export function RecordDetailPage({ cfg, crumb }: { cfg: EntityConfig; crumb: { l
       <ConfirmDialog
         open={confirmArchive}
         onClose={() => setConfirmArchive(false)}
-        title={`Archive ${cfg.label.toLowerCase()}?`}
-        body="It will be hidden from lists. Its history and links are kept, and you can restore it later."
-        confirmLabel="Archive"
+        title={`Delete ${cfg.label.toLowerCase()}?`}
+        body="It is removed from all lists. Its history and links are kept, so it can be restored from the Deleted filter."
+        confirmLabel="Delete"
         loading={archive.isPending}
         onConfirm={() => archive.mutate(true, { onSuccess: () => setConfirmArchive(false) })}
       />
