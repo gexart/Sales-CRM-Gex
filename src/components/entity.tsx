@@ -16,6 +16,9 @@ export function EntityTag({ id, className }: { id: string; className?: string })
   return <span className={cn("inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold", TONE[e.id].chip, className)}>{e.short}</span>;
 }
 
+/** The same page in the other business. A single record only exists in its own books, so that falls back to its list. */
+const samePage = () => window.location.pathname.replace(/^(\/billing\/(?:invoices|parties))\/(?!new$).+$/, "$1");
+
 /** Open a business: everything on screen is reloaded, so nothing from the other one can linger. */
 export function openEntity(id: EntityId, path = "/billing") {
   setEntity(id);
@@ -31,7 +34,7 @@ export function EntityBar({ visible }: { visible: boolean }) {
   useEffect(() => {
     if (!entities || !fallback) return;
     if (!current) setEntity(fallback);
-    else if (!entities.includes(current)) openEntity(fallback, window.location.pathname);
+    else if (!entities.includes(current)) openEntity(fallback, samePage());
   }, [entities, current, fallback]);
   if (!visible || !access || !fallback) return null;
   const shown = current && access.entities.includes(current) ? current : fallback;
@@ -43,7 +46,7 @@ export function EntityBar({ visible }: { visible: boolean }) {
       ) : (
         <div role="group" aria-label="Business" className="flex min-w-0 flex-1 gap-1 rounded-xl border border-line bg-white p-1 sm:flex-none">
           {access.entities.map((id) => (
-            <button key={id} type="button" aria-pressed={id === shown} onClick={() => id !== shown && openEntity(id)} className={cn("min-h-8 min-w-0 flex-1 truncate rounded-lg px-3 text-[13px] font-semibold transition sm:flex-none", id === shown ? TONE[id].active : "text-muted hover:text-ink")}>
+            <button key={id} type="button" aria-pressed={id === shown} onClick={() => id !== shown && openEntity(id, samePage())} className={cn("min-h-8 min-w-0 flex-1 truncate rounded-lg px-3 text-[13px] font-semibold transition sm:flex-none", id === shown ? TONE[id].active : "text-muted hover:text-ink")}>
               <span className="sm:hidden">{entityById(id).short}</span>
               <span className="hidden sm:inline">{entityById(id).name}</span>
             </button>
