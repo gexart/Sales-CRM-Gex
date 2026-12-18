@@ -10,6 +10,7 @@ import { telHref, hasDigits } from "../../lib/contact-links";
 import { invoiceLink, invoiceMessage, openWhatsApp, reminderMessage } from "../../lib/invoice-share";
 import { fillReminder } from "../../../shared/billing/reminder";
 import { AutoReminders } from "./auto-reminders";
+import { PERIODS, periodDates, type Period } from "../../../shared/billing/period";
 import { INVOICE_STATUS_TONE, access, bill, errMsg, fileUrl, inr, today, useBillingAccess } from "../../lib/billing";
 import { rupeesToPaise } from "./parts";
 import { Attachments } from "./Attachments";
@@ -33,11 +34,18 @@ type Tab = "ALL" | "PENDING" | "OVERDUE" | "PAID" | "DRAFTS";
 
 export function InvoicesPage() {
   const { can } = useBillingAccess();
-  const [sp] = useSearchParams();
+  const [sp, setSp] = useSearchParams();
   const [tab, setTab] = useState<Tab>(sp.get("tab") === "drafts" ? "DRAFTS" : "ALL");
   const [search, setSearch] = useState("");
   const dq = useDebounced(search, 300);
-  const q = useQuery({ queryKey: ["billing-invoices", tab, dq], queryFn: () => bill.get(`/sales/invoices?status=${tab === "DRAFTS" ? "ALL" : tab}&search=${encodeURIComponent(dq)}&limit=100`), enabled: tab !== "DRAFTS" });
+  // The period lives in the address, so it is still there after opening an invoice and coming back.
+  const period = PERIODS.find((p) => p.value === sp.get("period"))?.value ?? "all";
+  const range = periodDates(period, new Date(), { from: sp.get("from") ?? "", to: sp.get("to") ?? "" });
+  const setParam = (key: string, value: string) => {
+    setPicked(new Set());
+    setSp((old) => { const n = new URLSearchParams(old); if (value && value !== "all") n.set(key, value); else n.delete(key); return n; }, { replace: true });
+  };
+  const q = useQuery({ queryKey: ["billing-invoices", tab, dq, range.from, range.to], queryFn: () => bill.get(`/sales/invoices?status=${tab === "DRAFTS" ? "ALL" : tab}&search=${encodeURIComponent(dq)}&limit=100${range.from ? `&startDate=${range.from}` : ""}${range.to ? `&endDate=${range.to}` : ""}`), enabled: tab !== "DRAFTS", placeholderData: (prev) => prev });
   const drafts = useQuery({ queryKey: ["billing-drafts"], queryFn: () => access.get("/drafts?kind=invoice") });
   const rows: any[] = q.data?.invoices ?? []; // eslint-disable-line @typescript-eslint/no-explicit-any
   const counts = q.data?.counts;
@@ -83,7 +91,20 @@ export function InvoicesPage() {
       <PageHeader title="Sales invoices" icon={FileText} actions={<>{can("invoice.view") && tab !== "DRAFTS" && rows.length > 0 && <Button icon={selecting ? CheckSquare : Square} onClick={() => (setSelecting(!selecting), setPicked(new Set()))}>{selecting ? "Done" : "Select"}</Button>}{(direct || can("invoice.request")) && <Link to="/billing/invoices/new"><Button variant="primary" icon={Plus}>{direct ? "New invoice" : "Request invoice"}</Button></Link>}</>} />
       <div className="px-4 sm:px-6">
         <BillsTabs />
-        {totals && (
+        {tab !== "DRAFTS" && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Select aria-label="Period" className="w-52" value={period} onChange={(e) => setParam("period", e.target.value as Period)} options={[...PERIODS]} />
+            {period === "custom" ? (
+              <>
+                <input type="date" aria-label="From date" className="input w-40" value={range.from} max={range.to || undefined} onChange={(e) => setParam("from", e.target.value)} />
+                <input type="date" aria-label="To date" className="input w-40" value={range.to} min={range.from || undefined} onChange={(e) => setParam("to", e.target.value)} />
+              </>
+            ) : (
+              range.from && <span className="text-xs text-muted">{fmtDate(range.from)} to {fmtDate(range.to)}</span>
+            )}
+          </div>
+        )}
+        {totals && tab !== "DRAFTS" && (
           <div className="mb-3 grid grid-cols-3 gap-2">
             {[["Billed", totals.totalSalesPaise, "bg-brand-500"], ["Received", totals.totalPaidPaise, "bg-emerald-500"], ["Pending", totals.totalPendingPaise, "bg-amber-500"]].map(([l, v, dot]) => (
               <Card key={l as string} className="p-3 sm:p-4"><div className="flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.07em] text-muted uppercase"><span aria-hidden className={`size-1.5 rounded-full ${dot}`} />{l}</div><div className="mt-1 text-[17px] font-semibold tracking-[-0.02em] tabular-nums sm:text-[22px]"><span className="sm:hidden">{inrShort(v as number)}</span><span className="hidden sm:inline">{inr(v as number)}</span></div></Card>
@@ -93,7 +114,7 @@ export function InvoicesPage() {
         <Tabs<Tab> value={tab} onChange={setTab} tabs={(["ALL", "PENDING", "OVERDUE", "PAID", "DRAFTS"] as Tab[]).map((v) => ({ value: v, label: v === "ALL" ? "All" : v[0] + v.slice(1).toLowerCase(), count: v === "DRAFTS" ? drafts.data?.data?.length || undefined : counts?.[v] }))} />
         <div className="relative my-3"><Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-slate-400" /><input className="input pl-8" placeholder="Search invoice number or customer" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
         {tab === "DRAFTS" ? <DraftList drafts={drafts.data?.data ?? []} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton className="h-24" /> : rows.length === 0 ? (
-          <Card><EmptyState icon={FileText} title="No invoices" body={direct ? "Create your first invoice." : can("invoice.request") ? "Request an invoice. It appears here once approved." : undefined} /></Card>
+          <Card><EmptyState icon={FileText} title={period === "all" ? "No invoices" : "No invoices in this period"} body={period !== "all" ? "Choose another period or All time." : direct ? "Create your first invoice." : can("invoice.request") ? "Request an invoice. It appears here once approved." : undefined} /></Card>
         ) : (
           <Card className="divide-y divide-line overflow-hidden">
             {rows.map((r) => (

@@ -191,7 +191,7 @@ export class BillingDO extends DurableObject {
 
     const partyRes = sql.exec('SELECT count(*) as c FROM parties WHERE deleted_at IS NULL').next();
     const itemRes = sql.exec('SELECT count(*) as c FROM items WHERE deleted_at IS NULL').next();
-    const invRes = sql.exec('SELECT count(*) as c, sum(total_paise) as s, sum(balance_amount_paise) as b FROM invoices WHERE deleted_at IS NULL').next();
+    const invRes = sql.exec('SELECT count(*) as c, sum(total_paise) as s, sum(balance_amount_paise) as b FROM invoices WHERE deleted_at IS NULL AND status != \'CANCELLED\'').next();
 
     return {
       partiesCount: partyRes.value ? Number(partyRes.value.c || 0) : 0,

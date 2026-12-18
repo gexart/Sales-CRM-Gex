@@ -561,12 +561,12 @@ export class InvoiceService {
       DRAFT: Number(cRow?.draft || 0),
     };
 
-    // Calculate totals across filtered set
+    // Calculate totals across filtered set. A cancelled invoice stays in the list but is not money billed or owed.
     const totalsCursor = this.sql.exec(`
       SELECT
-        COALESCE(SUM(total_paise), 0) as total_sales,
-        COALESCE(SUM(paid_amount_paise), 0) as total_paid,
-        COALESCE(SUM(balance_amount_paise), 0) as total_pending,
+        COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 0 ELSE total_paise END), 0) as total_sales,
+        COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 0 ELSE paid_amount_paise END), 0) as total_paid,
+        COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 0 ELSE balance_amount_paise END), 0) as total_pending,
         COUNT(*) as count
       FROM invoices ${where}
     `, ...args);
