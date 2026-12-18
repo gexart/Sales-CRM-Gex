@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, Ban, CheckSquare, Hash, Download, FileText, Pencil, Square, Trash2, Mail, MessageCircle, Phone, Plus, Printer, Search, Send, Wallet } from "lucide-react";
 import { PageHeader } from "../../components/layout";
 import { useDebounced } from "../../components/forms";
-import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, Select, Skeleton, Tabs, useToast } from "../../components/ui";
+import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, Select, Skeleton, Tabs, useToast } from "../../components/ui";
 import { date as fmtDate } from "../../lib/format";
 import { telHref, hasDigits } from "../../lib/contact-links";
 import { invoiceLink, invoiceMessage, openWhatsApp, reminderMessage } from "../../lib/invoice-share";
@@ -85,8 +85,8 @@ export function InvoicesPage() {
         <BillsTabs />
         {totals && (
           <div className="mb-3 grid grid-cols-3 gap-2">
-            {[["Billed", totals.totalSalesPaise], ["Received", totals.totalPaidPaise], ["Pending", totals.totalPendingPaise]].map(([l, v]) => (
-              <Card key={l as string} className="p-3"><div className="text-[11px] font-medium tracking-wide text-muted uppercase">{l}</div><div className="mt-0.5 text-[17px] font-semibold tabular-nums sm:text-lg"><span className="sm:hidden">{inrShort(v as number)}</span><span className="hidden sm:inline">{inr(v as number)}</span></div></Card>
+            {[["Billed", totals.totalSalesPaise, "bg-brand-500"], ["Received", totals.totalPaidPaise, "bg-emerald-500"], ["Pending", totals.totalPendingPaise, "bg-amber-500"]].map(([l, v, dot]) => (
+              <Card key={l as string} className="p-3 sm:p-4"><div className="flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.07em] text-muted uppercase"><span aria-hidden className={`size-1.5 rounded-full ${dot}`} />{l}</div><div className="mt-1 text-[17px] font-semibold tracking-[-0.02em] tabular-nums sm:text-[22px]"><span className="sm:hidden">{inrShort(v as number)}</span><span className="hidden sm:inline">{inr(v as number)}</span></div></Card>
             ))}
           </div>
         )}
@@ -95,15 +95,16 @@ export function InvoicesPage() {
         {tab === "DRAFTS" ? <DraftList drafts={drafts.data?.data ?? []} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? <Skeleton className="h-24" /> : rows.length === 0 ? (
           <Card><EmptyState icon={FileText} title="No invoices" body={direct ? "Create your first invoice." : can("invoice.request") ? "Request an invoice. It appears here once approved." : undefined} /></Card>
         ) : (
-          <Card className="divide-y divide-line">
+          <Card className="divide-y divide-line overflow-hidden">
             {rows.map((r) => (
               <Link key={r.id} to={`/billing/invoices/${r.id}`} onClick={selecting ? (e) => (e.preventDefault(), toggle(r.id)) : undefined} className={`flex items-center gap-3 px-3.5 py-3.5 hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-white/5 ${selecting && picked.has(r.id) ? "bg-brand-50 dark:bg-white/5" : ""}`}>
                 {selecting && <input type="checkbox" readOnly checked={picked.has(r.id)} className="size-5 shrink-0 accent-brand-600" aria-label={`Select ${r.invoice_no}`} />}
+                {!selecting && <Avatar name={r.party_name} size="lg" />}
                 <div className="min-w-0 flex-1">
                   <div className="line-clamp-2 font-medium leading-snug">{niceName(r.party_name)}</div>
                   <div className="text-xs text-muted">{r.invoice_no} · {fmtDate(r.date)}{r.status !== "PAID" && r.status !== "CANCELLED" && r.balance_amount_paise > 0 && r.due_date ? ` · due ${fmtDate(r.due_date)}` : ""}</div>
                 </div>
-                <div className="text-right"><div className="font-semibold tabular-nums">{inr(r.total_paise)}</div><Badge tone={INVOICE_STATUS_TONE[r.status] ?? "gray"}>{r.status}</Badge></div>
+                <div className="flex flex-col items-end gap-1"><div className="text-[14px] font-semibold tabular-nums">{inr(r.total_paise)}</div><Badge tone={INVOICE_STATUS_TONE[r.status] ?? "gray"}>{r.status}</Badge></div>
               </Link>
             ))}
           </Card>
@@ -118,7 +119,7 @@ export function InvoicesPage() {
           </div>
         </div>
       )}
-      {!selecting && (direct || can("invoice.request")) && <Fab to="/billing/invoices/new" label="New invoice" />}
+      {!selecting && (direct || can("invoice.request")) && <Fab to="/billing/invoices/new" label="New invoice" mobileOnly />}
     </div>
   );
 }

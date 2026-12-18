@@ -36,7 +36,7 @@ export function PeriodPicker({ value, onChange, custom, onCustom }: { value: Per
     <div className="flex flex-wrap items-center gap-2">
       <Select
         aria-label="Period"
-        className="w-36"
+        className="w-40"
         value={value}
         onChange={(e) => onChange(e.target.value as PeriodKey)}
         options={[
@@ -69,32 +69,32 @@ export function useDashboard(period: PeriodKey, custom: { from: string; to: stri
 
 function Kpi({ label, value, icon: Icon, sub, to, tone = "brand" }: { label: string; value: ReactNode; icon: LucideIcon; sub?: ReactNode; to?: string; tone?: "brand" | "red" | "green" }) {
   const body = (
-    <Card className={cn("flex items-start gap-2.5 p-3 transition-shadow sm:gap-3 sm:p-3.5", to && "hover:shadow-[var(--shadow-pop)]")}>
-      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", tone === "red" ? "bg-red-50 text-red-600" : tone === "green" ? "bg-emerald-50 text-emerald-600" : "bg-brand-50 text-ink")}>
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0">
-        <div className="text-xs leading-snug text-muted sm:truncate">{label}</div>
-        <div className="truncate text-xl font-semibold tracking-tight tabular-nums">{value}</div>
-        {sub && <div className="text-[11px] leading-snug text-muted sm:truncate">{sub}</div>}
+    <Card className={cn("h-full p-3.5 transition-all sm:p-4", to && "hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-[var(--shadow-lift)]")}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 pt-0.5 text-xs leading-snug font-medium text-muted">{label}</div>
+        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset", tone === "red" ? "bg-red-50 text-red-600 ring-red-200" : tone === "green" ? "bg-emerald-50 text-emerald-600 ring-emerald-200" : "bg-brand-50 text-brand-700 ring-brand-200/60")}>
+          <Icon className="size-4" />
+        </span>
       </div>
+      <div className="mt-1 truncate text-2xl leading-8 font-semibold tracking-[-0.025em] tabular-nums">{value}</div>
+      {sub && <div className="mt-0.5 text-[11px] leading-snug text-muted">{sub}</div>}
     </Card>
   );
-  return to ? <Link to={to}>{body}</Link> : body;
+  return to ? <Link to={to} className="block h-full rounded-[var(--radius-card)]">{body}</Link> : body;
 }
 
 export function Bars({ rows, max, format }: { rows: { label: string; value: number; sub?: string }[]; max?: number; format?: (v: number) => string }) {
   const m = max ?? Math.max(1, ...rows.map((r) => r.value));
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-3">
       {rows.map((r) => (
         <li key={r.label}>
-          <div className="mb-0.5 flex justify-between gap-2 text-xs">
+          <div className="mb-1 flex justify-between gap-2 text-xs">
             <span className="truncate text-slate-600">{r.label}</span>
-            <span className="shrink-0 font-medium tabular-nums">{format ? format(r.value) : r.value}{r.sub && <span className="font-normal text-muted"> · {r.sub}</span>}</span>
+            <span className={cn("shrink-0 tabular-nums", r.value ? "font-semibold" : "text-muted")}>{format ? format(r.value) : r.value}{r.sub && <span className="font-normal text-muted"> · {r.sub}</span>}</span>
           </div>
           <div className="h-1.5 rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-ink transition-[width] duration-500" style={{ width: `${(r.value / m) * 100}%` }} />
+            <div className="h-full rounded-full bg-linear-to-r from-brand-600 to-brand-400 transition-[width] duration-500" style={{ width: `${(r.value / m) * 100}%` }} />
           </div>
         </li>
       ))}
@@ -118,11 +118,11 @@ export function Dashboard() {
         subtitle={d ? (d.scope === "team" ? "Team-wide figures from live CRM records" : "Figures for records you own") : " "}
         actions={<PeriodPicker value={period} onChange={setPeriod} custom={custom} onCustom={setCustom} />}
       />
-      <div className="space-y-4 px-4 sm:px-6">
+      <div className="space-y-4 px-4 sm:px-6 xl:space-y-5">
         {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           {!k
-            ? Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-[74px] rounded-[10px]" />)
+            ? Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="h-[108px] rounded-[var(--radius-card)]" />)
             : (
               <>
                 <Kpi label="Accounts" value={k.accounts} icon={Building2} to="/accounts" />
@@ -139,7 +139,7 @@ export function Dashboard() {
             )}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card>
             <CardHeader title="Prospect funnel" icon={Filter} subtitle="All-time, by qualification stage" />
             <div className="p-4">
@@ -191,7 +191,7 @@ export function Dashboard() {
           </Card>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader title="Recent activity" icon={Activity} />
             <ul className="divide-y divide-line px-4">
@@ -225,7 +225,7 @@ export function Dashboard() {
           </Card>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader title="Campaign performance" icon={Megaphone} action={<Link to="/campaigns" className="text-xs font-medium text-ink">Campaigns</Link>} />
             <div className="overflow-x-auto">
@@ -256,7 +256,7 @@ export function Dashboard() {
               {d && !d.campaigns.length && <p className="py-6 text-center text-xs text-muted">No planned, active or completed campaigns</p>}
             </div>
           </Card>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Card>
               <CardHeader title="Recent prospects" icon={Telescope} />
               <ul className="divide-y divide-line px-4">

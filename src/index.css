@@ -17,16 +17,17 @@
   --color-brand-700: #b9500b;
   --color-brand-800: #8c3d0b;
   --color-ink: #141e2e;
-  --color-muted: #64708a;
-  --color-line: #e4e7ee;
-  --color-canvas: #f6f7f9;
+  --color-muted: #616c85;
+  --color-line: #e7e9f0;
+  --color-canvas: #f4f5f8;
   /* Surfaces that stay dark in both themes (sidebar, sign-in panel) use night + snow/navy, which never flip. */
   --color-night: #141e2e;
   --color-navy: #141e2e;
   --color-snow: #ffffff;
-  --radius-card: 12px;
-  --shadow-card: 0 1px 2px rgb(20 30 46 / 0.05), 0 0 0 1px rgb(20 30 46 / 0.01);
-  --shadow-pop: 0 18px 40px -16px rgb(20 30 46 / 0.3), 0 2px 6px rgb(20 30 46 / 0.06);
+  --radius-card: 14px;
+  --shadow-card: 0 1px 2px rgb(20 30 46 / 0.04), 0 4px 16px -6px rgb(20 30 46 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(20 30 46 / 0.05), 0 14px 30px -12px rgb(20 30 46 / 0.18);
+  --shadow-pop: 0 24px 56px -18px rgb(20 30 46 / 0.34), 0 4px 12px rgb(20 30 46 / 0.08);
   --animate-fade-in: fade-in 120ms ease-out;
   --animate-slide-in: slide-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-pop-in: pop-in 140ms ease-out;
@@ -51,7 +52,9 @@
   :focus-visible { @apply outline-2 outline-offset-2 outline-brand-500; }
   ::selection { @apply bg-brand-200 text-ink; }
   html { color-scheme: light; }
-  h1, h2 { letter-spacing: -0.015em; }
+  h1, h2 { letter-spacing: -0.022em; }
+  /* Slim, quiet scrollbars instead of the chunky system ones. */
+  * { scrollbar-width: thin; scrollbar-color: rgb(100 112 138 / 0.28) transparent; }
   /* Stop iOS Safari zooming the page when a field is focused, and stop sideways bounce from stray overflow. */
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { overflow-x: hidden; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
@@ -76,16 +79,19 @@
 @layer components {
   .card { @apply rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-card)]; }
   .input {
-    @apply h-8 w-full rounded-md border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-stone-400
-      transition-colors hover:border-stone-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15
+    @apply h-9 w-full rounded-lg border border-line bg-white px-3 text-[13px] shadow-[0_1px_2px_rgb(20_30_46/0.04)] text-ink placeholder:text-stone-400
+      transition-colors hover:border-stone-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/12
       disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400;
   }
   .input[aria-invalid="true"] { @apply border-red-400 focus:ring-red-100; }
   .label { @apply mb-1 block text-xs font-medium text-slate-600; }
-  .th { @apply h-8 px-3 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase whitespace-nowrap; }
-  .td { @apply h-10 px-3 whitespace-nowrap; }
+  .th { @apply h-10 px-3.5 text-left text-[10.5px] font-semibold tracking-[0.07em] text-slate-500 uppercase whitespace-nowrap; }
+  .td { @apply h-12 px-3.5 whitespace-nowrap; }
   .skeleton { @apply animate-pulse rounded bg-slate-200/70; }
-  .section-title { @apply text-[13px] font-semibold text-ink; }
+  .section-title { @apply text-[13.5px] font-semibold tracking-[-0.01em] text-ink; }
+  /* The navy sidebar: a little depth and a warm glow behind the logo. */
+  .gx-sidebar { background: radial-gradient(120% 40% at 0% 0%, rgb(244 122 32 / 0.16), transparent 70%), linear-gradient(180deg, #17233a 0%, #101828 55%, #0c1322 100%); }
+  .gx-sidebar-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.12) transparent; }
 }
 
 /* Inside the Android app: the tab bar is native, so nothing has to float above a web one; taps feel like an app. */

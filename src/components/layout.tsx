@@ -144,16 +144,16 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pending = useQuery({ queryKey: ["billing-pending"], queryFn: () => api.get<{ pending: number }>("/billing-access/approvals?status=pending"), enabled: any("invoice.approve"), refetchInterval: 30_000 });
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((it) => !it.perm || any(...it.perm)) })).filter((g) => g.items.length);
   return (
-    <nav aria-label="Main" className="flex h-full flex-col bg-night text-snow">
-      <div className="flex h-16 items-center px-4">
+    <nav aria-label="Main" className="gx-sidebar flex h-full flex-col text-snow">
+      <div className="flex h-16 shrink-0 items-center border-b border-snow/[0.07] px-4">
         <Link to="/" onClick={onNavigate} className="rounded-md">
           <Logo onDark />
         </Link>
       </div>
-      <div className="flex-1 overflow-y-auto px-2.5 pb-4">
+      <div className="gx-sidebar-scroll flex-1 overflow-y-auto px-3 pt-2 pb-5">
         {groups.map((g, i) => (
-          <div key={i} className={g.group ? "mt-4" : "mt-1"}>
-            {g.group && <div className="mb-1.5 px-2 text-[10px] font-semibold tracking-[0.16em] text-snow/35 uppercase">{g.group}</div>}
+          <div key={i} className={g.group ? "mt-5" : "mt-1"}>
+            {g.group && <div className="mb-1.5 px-2.5 text-[10px] font-semibold tracking-[0.16em] text-snow/35 uppercase">{g.group}</div>}
             {g.items.map((it) => (
               <NavLink
                 key={it.to}
@@ -162,14 +162,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    "group relative flex h-8 items-center max-lg:h-10 gap-2.5 rounded-md px-2 text-[13px] transition-colors",
-                    isActive ? "bg-snow/10 font-medium text-snow" : "text-snow/60 hover:bg-snow/[0.06] hover:text-snow",
+                    "group relative flex h-[34px] items-center max-lg:h-10 gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
+                    isActive ? "bg-linear-to-r from-brand-500/25 to-brand-500/[0.04] font-medium text-snow ring-1 ring-brand-500/25 ring-inset" : "text-snow/60 hover:bg-snow/[0.06] hover:text-snow",
                   )
                 }
               >
                 {({ isActive }) => (
                   <>
-                    {isActive && <span className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full bg-brand-500" />}
                     <it.icon className={cn("size-4", isActive ? "text-brand-400" : "text-snow/40 group-hover:text-snow/70")} />
                     {it.label}
                     {it.badge === "approvals" && !!pending.data?.pending && <span className="ml-auto rounded-full bg-brand-500 px-1.5 text-[10px] font-semibold text-snow">{pending.data.pending}</span>}
@@ -475,14 +474,14 @@ export function AppShell() {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-white px-2 sm:h-16 sm:gap-2 sm:px-5">
+        <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-white/85 px-2 backdrop-blur sm:h-16 sm:gap-2 sm:px-5">
           <button aria-label="Open menu" onClick={() => setMobileNav(true)} className="flex size-10 shrink-0 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 lg:hidden">
             <MenuIcon className="size-5" />
           </button>
           {/* Phones: a search icon in the toolbar. Tablets and up: the full search bar. */}
           <button
             onClick={() => setSearchOpen(true)}
-            className="hidden h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-left text-stone-400 transition-colors hover:border-stone-300 hover:bg-white sm:flex sm:max-w-md"
+            className="hidden h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-canvas px-3.5 text-left text-stone-400 transition-colors hover:border-stone-300 hover:bg-white sm:flex sm:max-w-md"
           >
             <Search className="size-3.5 shrink-0" />
             <span className="flex-1 truncate text-[13px]">Search accounts, contacts, campaigns…</span>
@@ -534,7 +533,7 @@ export function AppShell() {
 
 export function PageHeader({ title, crumbs, actions, subtitle, icon: Icon }: { title: ReactNode; crumbs?: { label: string; to?: string }[]; actions?: ReactNode; subtitle?: ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="flex flex-wrap items-end gap-3 px-4 pt-4 pb-3 sm:px-6">
+    <div className="flex flex-wrap items-end gap-3 px-4 pt-5 pb-4 sm:px-6">
       <div className="min-w-0 flex-auto max-sm:basis-full">
         {crumbs && (
           <nav aria-label="Breadcrumb" className="mb-1 flex items-center gap-1 text-xs text-muted">
@@ -552,8 +551,8 @@ export function PageHeader({ title, crumbs, actions, subtitle, icon: Icon }: { t
             ))}
           </nav>
         )}
-        <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight sm:truncate">
-          {Icon && <Icon className="size-4.5 text-slate-400" />}
+        <h1 className="flex items-center gap-2.5 text-[21px] leading-7 font-semibold sm:truncate">
+          {Icon && <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 ring-1 ring-brand-200/60 ring-inset"><Icon className="size-4" /></span>}
           {title}
         </h1>
         {subtitle && <div className="mt-0.5 text-xs text-muted">{subtitle}</div>}

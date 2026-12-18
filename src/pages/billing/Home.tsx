@@ -12,19 +12,19 @@ type Tile = { to: string; label: string; icon: LucideIcon; show: boolean; hint?:
 
 function Grid({ tiles }: { tiles: Tile[] }) {
   return (
-    <div className="grid grid-cols-4 gap-y-4 rounded-2xl border border-line bg-white p-3 dark:bg-white/5">
+    <div className="card grid grid-cols-4 gap-x-1 gap-y-3 p-2.5 sm:p-3 lg:grid-cols-8">
       {tiles.filter((t) => t.show).map((t) => (
-        <Link key={t.label} to={t.to} onClick={(e) => { if (t.onClick) { e.preventDefault(); t.onClick(); } }} className="group relative flex flex-col items-center gap-1.5 rounded-lg px-1 py-1 text-center active:bg-slate-100 dark:active:bg-white/10">
-          <span className="flex size-12 items-center justify-center rounded-xl bg-brand-50 text-brand-700 transition-colors group-hover:bg-brand-100 dark:bg-white/10 dark:text-brand-300"><t.icon className="size-6" /></span>
+        <Link key={t.label} to={t.to} onClick={(e) => { if (t.onClick) { e.preventDefault(); t.onClick(); } }} className="group relative flex flex-col items-center gap-2 rounded-xl px-1 py-2.5 text-center transition-colors hover:bg-slate-50 active:bg-slate-100">
+          <span className="flex size-12 items-center justify-center rounded-2xl bg-linear-to-br from-brand-50 to-brand-100 text-brand-700 ring-1 ring-brand-200/60 transition-transform ring-inset group-hover:-translate-y-0.5"><t.icon className="size-6" /></span>
           <span className="text-[11.5px] leading-tight font-medium">{t.label}</span>
-          {t.hint && <span className="absolute top-0 right-2 rounded-full bg-brand-500 px-1.5 text-[10px] font-semibold text-snow">{t.hint}</span>}
+          {t.hint && <span className="absolute top-1 left-1/2 ml-3 rounded-full bg-brand-500 px-1.5 text-[10px] font-semibold text-snow">{t.hint}</span>}
         </Link>
       ))}
     </div>
   );
 }
 
-const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="space-y-2.5"><h2 className="px-1 text-lg font-semibold tracking-tight">{title}</h2>{children}</section>;
+const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="space-y-2.5"><h2 className="px-1 text-[15px] font-semibold">{title}</h2>{children}</section>;
 
 function monthRange(offset: number) {
   const d = new Date();
@@ -93,14 +93,14 @@ export function BillingHome() {
         <div className="min-w-0"><div className="truncate text-[17px] font-semibold">{company || "Billing"}</div><div className="text-xs text-muted">{me?.roleName ? `Signed in as ${me.roleName}` : ""}</div></div>
       </div>
       {showTotals && (
-        <div className="rounded-2xl border border-line bg-white p-4 dark:bg-white/5">
+        <div className="card p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <Select className="w-40 border-0 bg-transparent px-0 text-base font-semibold" value={period} onChange={(e) => setPeriod(e.target.value)} options={[{ value: "0", label: "This month" }, { value: "-1", label: "Last month" }, { value: "fy", label: "This year" }]} />
             {can("invoice.view") && <Link to="/billing/invoices" className="text-sm font-medium text-brand-600">View bills</Link>}
           </div>
           <div className="mt-2 grid grid-cols-2 divide-x divide-line">
-            <div className="pr-3"><div className="text-xs text-muted">Sales</div><div className="text-xl font-semibold tabular-nums sm:text-2xl">{sales.isLoading ? <Skeleton className="mt-1 h-7 w-24" /> : inr(sales.data?.totals?.totalSalesPaise)}</div></div>
-            <div className="pl-3"><div className="text-xs text-muted">Purchases</div><div className="text-xl font-semibold tabular-nums sm:text-2xl">{buys.isLoading ? <Skeleton className="mt-1 h-7 w-24" /> : inr(purchaseTotal)}</div></div>
+            <div className="pr-3"><div className="text-xs text-muted">Sales</div><div className="text-2xl font-semibold tracking-[-0.025em] tabular-nums sm:text-[28px] sm:leading-9">{sales.isLoading ? <Skeleton className="mt-1 h-7 w-24" /> : inr(sales.data?.totals?.totalSalesPaise)}</div></div>
+            <div className="pl-3"><div className="text-xs text-muted">Purchases</div><div className="text-2xl font-semibold tracking-[-0.025em] tabular-nums sm:text-[28px] sm:leading-9">{buys.isLoading ? <Skeleton className="mt-1 h-7 w-24" /> : inr(purchaseTotal)}</div></div>
           </div>
           {sales.data?.totals && <div className="mt-3 flex gap-4 border-t border-line pt-2.5 text-xs"><span className="text-muted">Received <b className="text-ink tabular-nums">{inr(sales.data.totals.totalPaidPaise)}</b></span><span className="text-muted">Pending <b className="text-ink tabular-nums">{inr(sales.data.totals.totalPendingPaise)}</b></span></div>}
         </div>

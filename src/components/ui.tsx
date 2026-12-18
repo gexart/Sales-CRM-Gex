@@ -35,7 +35,7 @@ export function useMediaQuery(query: string): boolean {
 // ─── Buttons ───
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "subtle" | "onDark" | "accent";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-ink text-white hover:bg-ink/90 active:bg-ink shadow-[0_1px_2px_rgb(0_0_0/0.2),inset_0_1px_0_rgb(255_255_255/0.08)] border border-ink",
+  primary: "border border-[#c4550a] bg-linear-to-b from-[#ea6f15] to-[#cf5b08] text-snow shadow-[0_6px_16px_-6px_rgb(226_101_15/0.6),inset_0_1px_0_rgb(255_255_255/0.22)] hover:from-[#e2660f] hover:to-[#bd5206]",
   secondary: "bg-white text-ink border border-line hover:bg-slate-50 hover:border-slate-300 shadow-[var(--shadow-card)]",
   ghost: "text-slate-600 hover:bg-slate-100 hover:text-ink",
   subtle: "bg-brand-50 text-ink hover:bg-brand-100",
@@ -43,7 +43,7 @@ const VARIANTS: Record<Variant, string> = {
   // For buttons placed on navy panels (the panel is navy in both light and dark mode).
   onDark: "border border-snow/25 bg-snow/10 text-snow hover:bg-snow/20",
   // Brand-orange call to action.
-  accent: "border border-brand-500 bg-brand-500 text-snow shadow-sm hover:bg-brand-600",
+  accent: "border border-[#c4550a] bg-linear-to-b from-[#ea6f15] to-[#cf5b08] text-snow shadow-[0_6px_16px_-6px_rgb(226_101_15/0.6),inset_0_1px_0_rgb(255_255_255/0.22)] hover:from-[#e2660f] hover:to-[#bd5206]",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -63,9 +63,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       className={cn(
-        "btn inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors select-none",
+        "btn inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-all select-none active:scale-[0.98]",
         "disabled:pointer-events-none disabled:opacity-50",
-        size === "sm" ? "h-7 px-2 text-xs" : "h-8 px-3 text-[13px]",
+        size === "sm" ? "h-7 px-2.5 text-xs" : "h-9 px-3.5 text-[13px]",
         VARIANTS[variant],
         className,
       )}
@@ -153,8 +153,15 @@ const TONES = {
 };
 export type Tone = keyof typeof TONES;
 
-export function Badge({ tone = "gray", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={cn("inline-flex h-5 items-center gap-1 rounded px-1.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset", TONES[tone], className)}>{children}</span>;
+export function Badge({ tone = "gray", children, className, dot }: { tone?: Tone; children: ReactNode; className?: string; dot?: boolean }) {
+  // Stored statuses arrive as PARTIALLY_PAID and the like: show them as "Partially paid".
+  const code = typeof children === "string" && /^[A-Z]{4,}(_[A-Z]+)*$/.test(children) ? children : null;
+  return (
+    <span className={cn("inline-flex h-[21px] items-center gap-1.5 rounded-full px-2 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset", TONES[tone], className)}>
+      {(dot || code) && <span aria-hidden className="size-1.5 rounded-full bg-current opacity-80" />}
+      {code ? code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, " ") : children}
+    </span>
+  );
 }
 
 const STATUS_TONE: Record<string, Tone> = {
@@ -169,7 +176,7 @@ const STATUS_TONE: Record<string, Tone> = {
 };
 export function StatusBadge({ value, label }: { value: string | null | undefined; label: string }) {
   if (!value) return <span className="text-slate-400">—</span>;
-  return <Badge tone={STATUS_TONE[value] ?? "gray"}>{label}</Badge>;
+  return <Badge dot tone={STATUS_TONE[value] ?? "gray"}>{label}</Badge>;
 }
 
 export function Card({ children, className, ...rest }: { children: ReactNode; className?: string } & React.HTMLAttributes<HTMLDivElement>) {
@@ -182,9 +189,9 @@ export function Card({ children, className, ...rest }: { children: ReactNode; cl
 
 export function CardHeader({ title, icon: Icon, action, subtitle }: { title: ReactNode; icon?: LucideIcon; action?: ReactNode; subtitle?: ReactNode }) {
   return (
-    <div className="flex min-h-11 items-center gap-2 border-b border-line px-4 py-2">
+    <div className="flex min-h-13 items-center gap-2.5 border-b border-line px-4 py-2.5">
       {Icon && (
-        <span className="flex size-6 items-center justify-center rounded-md bg-brand-50 text-ink">
+        <span className="flex size-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700 ring-1 ring-brand-200/60 ring-inset">
           <Icon className="size-3.5" />
         </span>
       )}
@@ -204,7 +211,7 @@ export function Skeleton({ className }: { className?: string }) {
 export function EmptyState({ icon: Icon, title, body, action, compact }: { icon: LucideIcon; title: string; body?: ReactNode; action?: ReactNode; compact?: boolean }) {
   return (
     <div className={cn("flex flex-col items-center justify-center text-center", compact ? "px-4 py-6" : "px-6 py-12")}>
-      <span className="mb-3 flex size-10 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+      <span className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-brand-200/60 ring-inset">
         <Icon className="size-5" />
       </span>
       <div className="font-medium text-ink">{title}</div>
@@ -232,7 +239,7 @@ export function Avatar({ name, size = "md" }: { name: string | null | undefined;
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-ink font-semibold text-white",
+        "inline-flex shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#2b4468] to-[#141e2e] font-semibold text-snow ring-1 ring-snow/10",
         size === "sm" ? "size-5 text-[9px]" : size === "lg" ? "size-10 text-sm" : "size-7 text-[11px]",
       )}
     >
@@ -338,7 +345,7 @@ export function SlideOver({ open, onClose, title, subtitle, children, footer, wi
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="absolute inset-0 animate-fade-in bg-slate-900/25" onClick={onClose} />
+      <div className="absolute inset-0 animate-fade-in bg-night/40 backdrop-blur-[3px]" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label={title} className={cn("relative flex h-full w-full animate-slide-in flex-col bg-white shadow-[var(--shadow-pop)]", width)}>
         <div className="flex items-start gap-3 border-b border-line px-4 py-3.5 sm:px-5">
           <div className="min-w-0 flex-1">
@@ -360,14 +367,14 @@ export function Dialog({ open, onClose, title, children, footer, width = "max-w-
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-3 pt-[4vh] sm:p-4 sm:pt-[12vh]">
-      <div className="fixed inset-0 animate-fade-in bg-slate-900/25" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label={title} className={cn("relative w-full animate-pop-in rounded-xl bg-white shadow-[var(--shadow-pop)]", width)}>
+      <div className="fixed inset-0 animate-fade-in bg-night/40 backdrop-blur-[3px]" onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label={title} className={cn("relative w-full animate-pop-in rounded-2xl border border-line bg-white shadow-[var(--shadow-pop)]", width)}>
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
           <h2 className="min-w-0 text-[15px] font-semibold">{title}</h2>
           <IconButton icon={X} label="Close" onClick={onClose} />
         </div>
         <div className="px-4 py-4 sm:px-5">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-slate-50/60 px-4 py-3 rounded-b-xl sm:px-5">{footer}</div>}
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-slate-50/60 px-4 py-3 rounded-b-2xl sm:px-5">{footer}</div>}
       </div>
     </div>,
     document.body,
