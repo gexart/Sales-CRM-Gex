@@ -1,10 +1,12 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
 import { ApiError } from "../lib/http";
 import { newId, now } from "../lib/util";
 import { hasPermission } from "../../shared/access";
 import { loadAccess, recordAudit } from "./access";
+import { booksFor, entitiesOfUser, requestEntity } from "./entity";
+import { isEntity, type EntityId } from "../../shared/billing/entities";
 import { emailInvoiceEvent, pushInvoiceToCrm } from "./notify";
 import { createInvoiceSchema } from "./routes/sales";
 
@@ -33,8 +35,14 @@ recurringRoutes.use("*", async (c, next) => {
   await next();
 });
 
+/** A schedule belonging to a business the caller cannot use does not exist for them. */
+async function assertSchedule(c: Context<AppEnv>, id: string) {
+  const row = await c.env.DB.prepare("SELECT company_id FROM billing_recurring WHERE id = ?").bind(id).first<{ company_id: string }>();
+  if (!row || !(await entitiesOfUser(c.env.DB, c.get("user").id)).includes(row.company_id as EntityId)) throw new ApiError(404, "not_found", "Schedule not found");
+}
+
 recurringRoutes.get("/", async (c) => {
-  const r = await c.env.DB.prepare("SELECT id, title, party_name, frequency, next_run, end_date, active, runs, last_invoice_id, last_invoice_no, last_run_at, last_error, credit_days FROM billing_recurring ORDER BY active DESC, next_run").all();
+  const r = await c.env.DB.prepare("SELECT id, title, party_name, frequency, next_run, end_date, active, runs, last_invoice_id, last_invoice_no, last_run_at, last_error, credit_days FROM billing_recurring WHERE company_id = ? ORDER BY active DESC, next_run").bind(await requestEntity(c)).all();
   return c.json({ data: r.results ?? [] });
 });
 
@@ -42,8 +50,8 @@ const createSchema = z.object({ invoiceId: z.string().min(1), frequency: z.enum(
 
 recurringRoutes.post("/", async (c) => {
   const d = createSchema.parse(await c.req.json());
-  const companyId = c.req.header("X-Company-Id") || "default";
-  const stub: any = c.env.BILLING_DO.get(c.env.BILLING_DO.idFromName(companyId));
+  const companyId = await requestEntity(c);
+  const stub = await booksFor(c.env, companyId);
   const inv = await stub.getSalesInvoice(d.invoiceId);
   if (!inv) throw new ApiError(404, "not_found", "Invoice not found");
   const payload = {
@@ -62,6 +70,7 @@ recurringRoutes.post("/", async (c) => {
 
 /** "Run now" on a schedule: makes its next invoice immediately (also what the cron does when the date arrives). */
 recurringRoutes.post("/:id/run-now", async (c) => {
+  await assertSchedule(c, c.req.param("id"));
   const row = await c.env.DB.prepare("SELECT id, next_run FROM billing_recurring WHERE id = ?").bind(c.req.param("id")).first<{ id: string; next_run: string }>();
   if (!row) throw new ApiError(404, "not_found", "Schedule not found");
   const today = istToday();
@@ -73,6 +82,7 @@ recurringRoutes.post("/:id/run-now", async (c) => {
 });
 
 recurringRoutes.put("/:id", async (c) => {
+  await assertSchedule(c, c.req.param("id"));
   const d = z.object({ active: z.boolean().optional(), nextRun: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), frequency: z.enum(FREQUENCIES).optional() }).parse(await c.req.json());
   const sets: string[] = [];
   const args: unknown[] = [];
@@ -87,6 +97,7 @@ recurringRoutes.put("/:id", async (c) => {
 });
 
 recurringRoutes.delete("/:id", async (c) => {
+  await assertSchedule(c, c.req.param("id"));
   await c.env.DB.prepare("DELETE FROM billing_recurring WHERE id = ?").bind(c.req.param("id")).run();
   return c.json({ data: { id: c.req.param("id") } });
 });
@@ -98,10 +109,9 @@ export async function runDueRecurring(env: Env, today = istToday()): Promise<num
   for (const s of due.results ?? []) {
     // After a failure wait a few hours instead of retrying on every cron tick.
     if (s.last_error && s.last_run_at && Date.now() - new Date(s.last_run_at).getTime() < 6 * 3600_000) continue;
-    const stub: any = env.BILLING_DO.get(env.BILLING_DO.idFromName(s.company_id || "default"));
     try {
+      const stub = await booksFor(env, isEntity(s.company_id) ? s.company_id : "default");
       const body = createInvoiceSchema.parse({ ...JSON.parse(s.payload), date: today, dueDate: addDays(today, s.credit_days ?? 15) });
-      await stub.initBusiness({ businessId: s.company_id || "default", businessName: env.APP_NAME || "Gexart", stateCode: "19", address: "", phone: "" });
       const loc = (await stub.resolveLocation({ branchId: null, warehouseId: null })) as { branchId: string; warehouseId: string | null };
       const result: any = await stub.createSalesInvoice({ ...body, branchId: loc.branchId, warehouseId: loc.warehouseId ?? undefined, createdById: s.created_by });
       const inv = result?.invoice ?? result;

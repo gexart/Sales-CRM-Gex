@@ -9,6 +9,7 @@ import { date as fmtDate } from "../../lib/format";
 import { bill, errMsg, inr, useBillingAccess } from "../../lib/billing";
 import { rupeesToPaise } from "./parts";
 import { Fab } from "./ui";
+import { confirmCreate } from "../../components/confirm-create";
 
 export function ExpensesPage() {
   const { can } = useBillingAccess();
@@ -43,7 +44,7 @@ export function ExpensesPage() {
         )}
       </div>
       {can("expenses.create") && <Fab onClick={() => setAdd(true)} label="Add expense" />}
-      <Dialog open={add} onClose={() => setAdd(false)} title="Add expense" footer={<><Button onClick={() => setAdd(false)}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.category || !f.amount} onClick={() => save.mutate()}>Save</Button></>}>
+      <Dialog open={add} onClose={() => setAdd(false)} title="Add expense" footer={<><Button onClick={() => setAdd(false)}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.category || !f.amount} onClick={async () => { if (await confirmCreate({ what: "expense", numberType: "EXPENSE", party: f.payee || undefined, amountPaise: rupeesToPaise(f.amount) })) save.mutate(); }}>Save</Button></>}>
         <div className="space-y-3">
           <Field label="Category" required><Select value={f.category} placeholder="Choose" onChange={(e) => setF({ ...f, category: e.target.value })} options={cats.map((a) => ({ value: a.id, label: a.name }))} /></Field>
           <div className="grid grid-cols-2 gap-3">

@@ -1,3 +1,4 @@
+import { entityById, requestEntity } from "./entity";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -13,6 +14,8 @@ import { recordAudit } from "./access";
 export const historyImportRoutes = new Hono<AppEnv>();
 
 historyImportRoutes.use("*", async (c, next) => {
+  // Old records belong to the original books; refuse rather than quietly import into them from the other business.
+  if ((await requestEntity(c)) !== "default") throw new ApiError(400, "wrong_entity", `Switch to ${entityById("default").name} to import old records`);
   if (c.get("user").role !== "admin") throw new ApiError(403, "forbidden", "Only an administrator can import old invoices");
   await next();
 });

@@ -3,10 +3,20 @@ import { z } from 'zod';
 import { validateNumberTemplate, normalizeBillingSettings } from '@billing/shared';
 import { renderBarcodeLabels } from '../print-docs';
 import { lookupGstin } from '../services/gstin-lookup';
+import { assertEntity, booksFor, type EntityId } from '../entity';
 import type { Env } from '../types';
 import type { BusinessVariables } from '../middleware/tenant';
 
 export const mastersRoutes = new Hono<{ Bindings: Env; Variables: BusinessVariables }>();
+
+const allowedOf = (c: any): EntityId[] => c.get('entities') as EntityId[];
+const currentOf = (c: any): EntityId => c.get('businessId') as EntityId;
+/** The "available in" ticks sent with a customer, or nothing if the request did not mention them. */
+function chosenEntities(c: any, raw: unknown): EntityId[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || !raw.length) throw new Error('Tick at least one business');
+  return [...new Set(raw.map((v) => assertEntity(allowedOf(c), String(v))))];
+}
 
 // 1. PARTIES
 mastersRoutes.get('/parties', async (c) => {
@@ -75,7 +85,14 @@ mastersRoutes.post('/parties', async (c) => {
   }
 
   try {
-    const party = await stub.createParty(parsed.data);
+    // New customers go to every business the person can use, unless they untick some.
+    const chosen = chosenEntities(c, body.entities) ?? allowedOf(c);
+    const here = currentOf(c);
+    const first = chosen.includes(here) ? here : chosen[0]!;
+    const firstBooks = first === here ? stub : await booksFor(c.env as never, first);
+    const party = await firstBooks.createParty(parsed.data);
+    const row = await firstBooks.getPartyRow(party.id);
+    for (const id of chosen) if (id !== first && row) await (await booksFor(c.env as never, id)).putParty(row, true);
     return c.json({ success: true, party }, 201);
   } catch (err: any) {
     return c.json({ error: err.message || 'Error creating party' }, 400);
@@ -87,7 +104,9 @@ mastersRoutes.get('/parties/:id', async (c) => {
   const id = c.req.param('id');
   const party = await stub.getParty(id);
   if (!party) return c.json({ error: 'Party not found' }, 404);
-  return c.json(party);
+  const availableIn: EntityId[] = [];
+  for (const other of allowedOf(c)) if (other === currentOf(c) || (await (await booksFor(c.env as never, other)).getPartyRow(id))) availableIn.push(other);
+  return c.json({ ...party, availableIn });
 });
 
 mastersRoutes.put('/parties/:id', async (c) => {
@@ -103,6 +122,17 @@ mastersRoutes.put('/parties/:id', async (c) => {
     // Only the fields that were sent: schema defaults must never overwrite the credit limit, opening balance, tags or numbering.
     const sent = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => Object.prototype.hasOwnProperty.call(body, k)));
     const updated = await stub.updateParty(id, sent);
+    // Carry the shared details across, and add or remove the customer where the ticks changed.
+    const row = await stub.getPartyRow(id);
+    const chosen = chosenEntities(c, body.entities);
+    for (const other of allowedOf(c)) {
+      if (other === currentOf(c) || !row) continue;
+      const books = await booksFor(c.env as never, other);
+      if (chosen && !chosen.includes(other)) {
+        if (await books.getPartyRow(id)) await books.deleteParty(id);
+      } else await books.putParty(row, Boolean(chosen));
+    }
+    if (chosen && !chosen.includes(currentOf(c))) await stub.deleteParty(id);
     return c.json({ success: true, party: updated });
   } catch (err: any) {
     return c.json({ error: err.message || 'Error updating party' }, 400);

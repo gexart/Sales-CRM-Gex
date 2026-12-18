@@ -5,6 +5,7 @@ import { PageHeader } from "../../components/layout";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, Select, Skeleton, SlideOver, Tabs, useToast } from "../../components/ui";
 import { dateTime } from "../../lib/format";
 import { access, errMsg, useBillingAccess } from "../../lib/billing";
+import { ALL_ENTITIES, ENTITIES, type EntityId } from "../../../shared/billing/entities";
 
 type Tab = "roles" | "users" | "audit";
 interface Role { id: string; name: string; description: string | null; is_system: number; permissions: string[]; limits: { maxDiscountPct?: number; approvalAboveRupees?: number }; user_count: number }
@@ -122,15 +123,35 @@ function Team() {
   const toast = useToast();
   const users = useQuery({ queryKey: ["billing-users"], queryFn: () => access.get("/users") });
   const roles = useQuery({ queryKey: ["billing-roles"], queryFn: () => access.get("/roles") });
+  const { access: me } = useBillingAccess();
   const set = useMutation({
-    mutationFn: (v: { id: string; roleId: string | null; extra: string[]; denied: string[] }) => access.put(`/users/${v.id}`, { roleId: v.roleId, extra: v.extra, denied: v.denied }),
-    onSuccess: () => (toast("success", "Access updated"), qc.invalidateQueries({ queryKey: ["billing-users"] }), qc.invalidateQueries({ queryKey: ["billing-roles"] })),
+    mutationFn: (v: { id: string; roleId: string | null; extra: string[]; denied: string[]; entities?: EntityId[] }) => access.put(`/users/${v.id}`, { roleId: v.roleId, extra: v.extra, denied: v.denied, entities: v.entities }),
+    onSuccess: () => (toast("success", "Access updated"), qc.invalidateQueries({ queryKey: ["billing-users"] }), qc.invalidateQueries({ queryKey: ["billing-roles"] }), qc.invalidateQueries({ queryKey: ["billing-access"] })),
+    onError: (e) => toast("error", errMsg(e)),
+  });
+  const setDefault = useMutation({
+    mutationFn: (entity: string) => access.put("/default-entity", { entity }),
+    onSuccess: () => (toast("success", "Default business changed"), qc.invalidateQueries({ queryKey: ["billing-access"] })),
     onError: (e) => toast("error", errMsg(e)),
   });
   const opts = ((roles.data?.data ?? []) as Role[]).map((r) => ({ value: r.id, label: r.name }));
   if (users.isError) return <ErrorState error={users.error} />;
   if (users.isLoading) return <Skeleton className="h-32" />;
+  const isAdmin = !!me?.isAdmin || !!me?.permissions.includes("roles.manage");
+  const choices = [{ value: "both", label: "Both businesses" }, ...ENTITIES.map((e) => ({ value: e.id, label: `${e.short} only` })), { value: "none", label: "Neither business" }];
+  const choiceOf = (list: EntityId[]) => (list.length === ALL_ENTITIES.length ? "both" : (list[0] ?? "none"));
+  const listOf = (v: string): EntityId[] => (v === "both" ? [...ALL_ENTITIES] : v === "none" ? [] : [v as EntityId]);
   return (
+    <div className="space-y-3">
+    {me && me.entities.length > 1 && (
+      <Card className="flex flex-wrap items-center gap-3 p-3">
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="font-medium">Default business</div>
+          <div className="text-xs text-muted">Billing opens here, and invoice requests go here unless the sender picks the other one.</div>
+        </div>
+        <Select aria-label="Default business" className="w-full sm:w-72" value={me.defaultEntity} disabled={!me.isAdmin} options={ENTITIES.map((e) => ({ value: e.id, label: e.name }))} onChange={(e) => setDefault.mutate(e.target.value)} />
+      </Card>
+    )}
     <Card className="divide-y divide-line">
       {(users.data?.data ?? []).map((u: any) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
         <div key={u.id} className="flex flex-wrap items-center gap-3 p-3">
@@ -141,9 +162,11 @@ function Team() {
           {u.crm_role === "admin" ? <Badge tone="green">Administrator · full access</Badge> : (
             <Select aria-label={`Billing role for ${u.name}`} className="w-full sm:w-56" value={u.billing_role_id ?? ""} placeholder="No billing access" options={opts} onChange={(e) => set.mutate({ id: u.id, roleId: e.target.value || null, extra: u.extra, denied: u.denied })} />
           )}
+          <Select aria-label={`Businesses for ${u.name}`} className="w-full sm:w-52" disabled={!isAdmin} value={choiceOf(u.entities)} options={choices} onChange={(e) => set.mutate({ id: u.id, roleId: u.billing_role_id ?? null, extra: u.extra, denied: u.denied, entities: listOf(e.target.value) })} />
         </div>
       ))}
     </Card>
+    </div>
   );
 }
 

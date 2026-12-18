@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
+import { withEntity } from "./entity";
+import type { EntityId } from "../../shared/billing/entities";
 
 export interface BillingAccess {
   isAdmin: boolean;
@@ -7,6 +9,9 @@ export interface BillingAccess {
   roleName: string | null;
   permissions: string[];
   limits: { maxDiscountPct?: number; approvalAboveRupees?: number };
+  /** Businesses this person can bill from, and the company's default one. */
+  entities: EntityId[];
+  defaultEntity: EntityId;
 }
 
 /** What the signed-in user may do in billing. Drives the menu and every button, but the server is the real gate. */
@@ -44,5 +49,5 @@ export const addDays = (iso: string, n: number) => new Date(new Date(iso).getTim
 export const INVOICE_STATUS_TONE: Record<string, "green" | "amber" | "red" | "gray" | "blue"> = { PAID: "green", UNPAID: "amber", PARTIALLY_PAID: "amber", PENDING: "amber", OVERDUE: "red", CANCELLED: "gray", DRAFT: "gray", OPEN: "blue" };
 export const fileUrl = (path: string, fmt: "pdf" | "docx", inline = false, name?: string) => {
   const q = [inline ? "inline=1" : "", name ? `name=${encodeURIComponent(name)}` : ""].filter(Boolean).join("&");
-  return `/api/v1/billing${path}/${fmt}${q ? `?${q}` : ""}`;
+  return withEntity(`/api/v1/billing${path}/${fmt}${q ? `?${q}` : ""}`);
 };

@@ -8,6 +8,8 @@ import { ensureSystemRoles, loadAccess, recordAudit } from "./access";
 import { createInvoiceSchema } from "./routes/sales";
 import { emailInvoiceEvent, emailsOnCreate, pushInvoiceToCrm } from "./notify";
 import { setInvoiceReminders } from "./reminders";
+import { assertEntity, booksFor, defaultEntity, entitiesOfUser, setDefaultEntity } from "./entity";
+import { ALL_ENTITIES, entityById, parseEntityList, type EntityId } from "../../shared/billing/entities";
 
 /**
  * /api/v1/billing-access/* — who may do what in billing: roles, assignments, invoice approvals, audit log.
@@ -26,7 +28,8 @@ const jsonArr = (s: unknown): string[] => {
 
 async function need(c: Context<AppEnv>, key: string): Promise<EffectiveAccess> {
   const a = await loadAccess(c);
-  if (!hasPermission(a, key)) throw new ApiError(403, "forbidden", "You do not have permission for this");
+  // A CRM administrator can always manage access, even one who was given no business, or nobody could undo that.
+  if (!hasPermission(a, key) && !(c.get("user").role === "admin" && (key === "roles.manage" || key === "audit.view"))) throw new ApiError(403, "forbidden", "You do not have permission for this");
   return a;
 }
 
@@ -43,12 +46,25 @@ function notify(c: Context<AppEnv>, userId: string, title: string, body: string,
 
 billingAccessRoutes.get("/me", async (c) => {
   const a = await loadAccess(c);
-  return c.json({ data: { isAdmin: a.isAdmin, roleId: a.roleId, roleName: a.roleName, permissions: [...a.permissions], limits: a.limits } });
+  const user = c.get("user");
+  const entities = await entitiesOfUser(c.env.DB, user.id);
+  const permissions = [...a.permissions];
+  if (user.role === "admin" && !entities.length) permissions.push("roles.manage", "audit.view");
+  return c.json({ data: { isAdmin: a.isAdmin, roleId: a.roleId, roleName: a.roleName, permissions, limits: a.limits, entities, defaultEntity: await defaultEntity(c.env.DB) } });
 });
 
 billingAccessRoutes.get("/catalogue", async (c) => {
   await need(c, "roles.manage");
   return c.json({ data: { permissions: PERMISSIONS, templates: SYSTEM_ROLES } });
+});
+
+billingAccessRoutes.put("/default-entity", async (c) => {
+  if (c.get("user").role !== "admin") throw new ApiError(403, "forbidden", "Only an administrator can change the default business");
+  const { entity } = z.object({ entity: z.string() }).parse(await c.req.json());
+  const id = assertEntity(await entitiesOfUser(c.env.DB, c.get("user").id), entity);
+  await setDefaultEntity(c.env.DB, id);
+  audit(c, "entity.default", "billing_entity", id);
+  return c.json({ data: { defaultEntity: id } });
 });
 
 // ── Roles ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -128,13 +144,23 @@ billingAccessRoutes.delete("/roles/:id", async (c) => {
 billingAccessRoutes.get("/users", async (c) => {
   await need(c, "roles.manage");
   const rows = await c.env.DB.prepare(
-    `SELECT u.id, u.name, u.email, u.role AS crm_role, u.status, u.billing_role_id, r.name AS billing_role_name, u.billing_extra_permissions AS extra, u.billing_denied_permissions AS denied
+    `SELECT u.id, u.name, u.email, u.role AS crm_role, u.status, u.billing_role_id, r.name AS billing_role_name, u.billing_extra_permissions AS extra, u.billing_denied_permissions AS denied, u.billing_entities AS entities
      FROM users u LEFT JOIN billing_roles r ON r.id = u.billing_role_id WHERE u.deleted_at IS NULL ORDER BY u.name`,
   ).all<Record<string, unknown>>();
-  return c.json({ data: (rows.results ?? []).map(({ extra, denied, ...u }) => ({ ...u, extra: jsonArr(extra), denied: jsonArr(denied) })) });
+  return c.json({ data: (rows.results ?? []).map(({ extra, denied, entities, ...u }) => ({ ...u, extra: jsonArr(extra), denied: jsonArr(denied), entities: parseEntityList(entities as string | null) })) });
 });
 
-const assignSchema = z.object({ roleId: z.string().nullable(), extra: z.array(z.string()).default([]), denied: z.array(z.string()).default([]) });
+const assignSchema = z.object({ roleId: z.string().nullable(), extra: z.array(z.string()).default([]), denied: z.array(z.string()).default([]), entities: z.array(z.enum(ALL_ENTITIES as [EntityId, ...EntityId[]])).optional() });
+
+/** Every business must keep at least one active administrator who can use it, or nobody could look after it. */
+async function assertAdminsRemain(db: D1Database, userId: string, entities: EntityId[]) {
+  const others = await db.prepare("SELECT billing_entities FROM users WHERE role = 'admin' AND status = 'active' AND deleted_at IS NULL AND id <> ?").bind(userId).all<{ billing_entities: string | null }>();
+  const target = await db.prepare("SELECT role FROM users WHERE id = ?").bind(userId).first<{ role: string }>();
+  for (const id of ALL_ENTITIES) {
+    const covered = (target?.role === "admin" && entities.includes(id)) || (others.results ?? []).some((u) => parseEntityList(u.billing_entities).includes(id));
+    if (!covered) throw new ApiError(409, "last_admin", `At least one administrator must keep access to ${entityById(id).name}`);
+  }
+}
 
 billingAccessRoutes.put("/users/:id", async (c) => {
   await need(c, "roles.manage");
@@ -145,6 +171,11 @@ billingAccessRoutes.put("/users/:id", async (c) => {
     const r = await c.env.DB.prepare("SELECT id FROM billing_roles WHERE id = ?").bind(d.roleId).first();
     if (!r) throw new ApiError(404, "not_found", "Role not found");
   }
+  if (d.entities) {
+    if (c.get("user").role !== "admin") throw new ApiError(403, "forbidden", "Only an administrator can choose which businesses someone can use");
+    await assertAdminsRemain(c.env.DB, id, d.entities);
+    await c.env.DB.prepare("UPDATE users SET billing_entities=?, updated_at=? WHERE id=?").bind(d.entities.length === ALL_ENTITIES.length ? null : JSON.stringify(d.entities), now(), id).run();
+  }
   const res = await c.env.DB.prepare("UPDATE users SET billing_role_id=?, billing_extra_permissions=?, billing_denied_permissions=?, updated_at=? WHERE id=?")
     .bind(d.roleId, JSON.stringify(cleanPerms(d.extra)), JSON.stringify(cleanPerms(d.denied)), now(), id)
     .run();
@@ -153,9 +184,35 @@ billingAccessRoutes.put("/users/:id", async (c) => {
   return c.json({ data: { id } });
 });
 
+/** The customer may only exist in another business (it was unticked for this one): bring it across. */
+async function ensureParty(env: AppEnv["Bindings"], partyId: string | undefined, to: EntityId) {
+  if (!partyId) return;
+  const books = await booksFor(env, to);
+  if (await books.getPartyRow(partyId)) return;
+  for (const id of ALL_ENTITIES) {
+    const row = await (await booksFor(env, id)).getPartyRow(partyId);
+    if (row) return books.putParty(row, true);
+  }
+}
+
+/** The same for products: copy any the chosen business does not have. */
+async function ensureLines(env: AppEnv["Bindings"], lines: { itemId: string }[], to: EntityId) {
+  const target = await booksFor(env, to);
+  for (const line of lines) {
+    if (await target.getItemRow(line.itemId)) continue;
+    for (const id of ALL_ENTITIES) {
+      const row = await (await booksFor(env, id)).getItemRow(line.itemId);
+      if (row) {
+        await target.addItem(row);
+        break;
+      }
+    }
+  }
+}
+
 // ── Invoice approvals ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const APPROVAL_COLS = "a.id, a.kind, a.status, a.requested_by, u.name AS requested_by_name, a.party_name, a.amount_paise, a.reason, a.decided_by, d.name AS decided_by_name, a.decided_at, a.decision_note, a.result_id, a.result_no, a.created_at";
+const APPROVAL_COLS = "a.id, a.company_id AS entity, a.kind, a.status, a.requested_by, u.name AS requested_by_name, a.party_name, a.amount_paise, a.reason, a.decided_by, d.name AS decided_by_name, a.decided_at, a.decision_note, a.result_id, a.result_no, a.created_at";
 
 billingAccessRoutes.get("/approvals", async (c) => {
   const access = await loadAccess(c);
@@ -163,7 +220,9 @@ billingAccessRoutes.get("/approvals", async (c) => {
   const user = c.get("user");
   const status = c.req.query("status");
   const seeAll = hasPermission(access, "invoice.approve") || hasPermission(access, "approvals.view_all");
-  const where: string[] = [];
+  const mine = await entitiesOfUser(c.env.DB, user.id);
+  const inMine = `company_id IN (${mine.map((id) => `'${id}'`).join(",") || "''"})`; // ids are our own constants
+  const where: string[] = [`a.${inMine}`];
   const args: unknown[] = [];
   if (!seeAll) {
     where.push("a.requested_by = ?");
@@ -179,7 +238,7 @@ billingAccessRoutes.get("/approvals", async (c) => {
   )
     .bind(...args)
     .all();
-  const pending = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM billing_approvals WHERE status='pending'${seeAll ? "" : " AND requested_by = ?"}`).bind(...(seeAll ? [] : [user.id])).first<{ n: number }>();
+  const pending = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM billing_approvals WHERE status='pending' AND ${inMine}${seeAll ? "" : " AND requested_by = ?"}`).bind(...(seeAll ? [] : [user.id])).first<{ n: number }>();
   return c.json({ data: rows.results ?? [], pending: pending?.n ?? 0, canDecide: hasPermission(access, "invoice.approve") });
 });
 
@@ -188,7 +247,7 @@ billingAccessRoutes.get("/approvals/:id", async (c) => {
   const user = c.get("user");
   const row = await c.env.DB.prepare(`SELECT ${APPROVAL_COLS}, a.payload FROM billing_approvals a JOIN users u ON u.id = a.requested_by LEFT JOIN users d ON d.id = a.decided_by WHERE a.id = ?`).bind(c.req.param("id")).first<Record<string, unknown>>();
   const seeAll = hasPermission(access, "invoice.approve") || hasPermission(access, "approvals.view_all");
-  if (!row || (!seeAll && row.requested_by !== user.id)) throw new ApiError(404, "not_found", "Approval request not found");
+  if (!row || (!seeAll && row.requested_by !== user.id) || !(await entitiesOfUser(c.env.DB, user.id)).includes(row.entity as EntityId)) throw new ApiError(404, "not_found", "Approval request not found");
   return c.json({ data: { ...row, payload: JSON.parse(String(row.payload)) } });
 });
 
@@ -196,21 +255,28 @@ billingAccessRoutes.post("/approvals/:id/approve", async (c) => {
   const access = await need(c, "invoice.approve");
   const user = c.get("user");
   const id = c.req.param("id");
-  const body = (await c.req.json().catch(() => ({}))) as { note?: string };
+  const body = (await c.req.json().catch(() => ({}))) as { note?: string; entity?: string };
   const row = await c.env.DB.prepare("SELECT * FROM billing_approvals WHERE id = ?").bind(id).first<Record<string, string | number | null>>();
   if (!row) throw new ApiError(404, "not_found", "Approval request not found");
   if (row.requested_by === user.id && !access.isAdmin) throw new ApiError(403, "self_approval", "You cannot approve your own request");
+  const mine = await entitiesOfUser(c.env.DB, user.id);
+  const asked = assertEntity(mine, String(row.company_id || "default"));
+  // The approver may bill it from another business they can use.
+  const companyId = body.entity ? assertEntity(mine, body.entity) : asked;
   // Claim it atomically so a double click or two approvers cannot create two invoices.
   const claim = await c.env.DB.prepare("UPDATE billing_approvals SET status='approved', decided_by=?, decided_at=?, decision_note=? WHERE id=? AND status='pending'")
     .bind(user.id, now(), body.note ?? null, id)
     .run();
   if (!claim.meta.changes) throw new ApiError(409, "already_decided", "This request has already been decided");
 
-  const companyId = String(row.company_id || "default");
   try {
-    const stub: any = c.env.BILLING_DO.get(c.env.BILLING_DO.idFromName(companyId));
-    await stub.initBusiness({ businessId: companyId, businessName: c.env.APP_NAME || "Gexart", stateCode: "19", address: "", phone: "" });
+    const stub = await booksFor(c.env, companyId);
     const data = createInvoiceSchema.parse(JSON.parse(String(row.payload)));
+    // The requester may have picked a business that does not have this customer or product yet.
+    await ensureParty(c.env, data.partyId, companyId);
+    await ensureLines(c.env, data.items, companyId);
+    // Moved by the approver: branch, bank, signature and bill number only meant something in the first business.
+    if (companyId !== asked) data.branchId = data.warehouseId = data.bankAccountId = data.paymentAccountId = data.invoiceNo = data.signatoryName = undefined;
     const loc = (await stub.resolveLocation({ branchId: data.branchId ?? null, warehouseId: data.warehouseId ?? null })) as { branchId: string; warehouseId: string | null };
     // The invoice belongs to the person who asked for it; the approval record shows who released it.
     const result: any = await stub.createSalesInvoice({ ...data, branchId: loc.branchId, warehouseId: loc.warehouseId ?? undefined, createdById: String(row.requested_by) } as never);
@@ -223,11 +289,11 @@ billingAccessRoutes.post("/approvals/:id/approve", async (c) => {
       if (String(c.env.AGENCY_CRM_PUSH || "on").toLowerCase() !== "off" && c.env.AGENCY_CRM_HOOK_URL) c.executionCtx.waitUntil(pushInvoiceToCrm(c.env, stub, inv.id, origin, "invoice.created"));
     }
     await c.env.DB.batch([
-      c.env.DB.prepare("UPDATE billing_approvals SET result_id=?, result_no=? WHERE id=?").bind(inv?.id ?? null, inv?.invoiceNo ?? null, id),
+      c.env.DB.prepare("UPDATE billing_approvals SET result_id=?, result_no=?, company_id=? WHERE id=?").bind(inv?.id ?? null, inv?.invoiceNo ?? null, companyId, id),
       notify(c, String(row.requested_by), "Invoice approved", `${row.party_name}: invoice ${inv?.invoiceNo ?? ""} is ready`, id),
     ]);
     audit(c, "approval.approve", "billing_approval", id, { invoiceId: inv?.id, invoiceNo: inv?.invoiceNo });
-    return c.json({ data: { id, status: "approved", invoiceId: inv?.id, invoiceNo: inv?.invoiceNo } });
+    return c.json({ data: { id, status: "approved", invoiceId: inv?.id, invoiceNo: inv?.invoiceNo, entity: companyId } });
   } catch (e: any) {
     // Put it back so it can be fixed or rejected; nothing was created.
     await c.env.DB.prepare("UPDATE billing_approvals SET status='pending', decided_by=NULL, decided_at=NULL, decision_note=? WHERE id=?").bind(`Could not create the invoice: ${e?.message ?? e}`, id).run();
@@ -240,8 +306,8 @@ billingAccessRoutes.post("/approvals/:id/reject", async (c) => {
   const user = c.get("user");
   const id = c.req.param("id");
   const { reason } = z.object({ reason: z.string().trim().min(3, "Please give a reason").max(500) }).parse(await c.req.json().catch(() => ({})));
-  const row = await c.env.DB.prepare("SELECT requested_by, party_name FROM billing_approvals WHERE id = ?").bind(id).first<{ requested_by: string; party_name: string }>();
-  if (!row) throw new ApiError(404, "not_found", "Approval request not found");
+  const row = await c.env.DB.prepare("SELECT requested_by, party_name, company_id FROM billing_approvals WHERE id = ?").bind(id).first<{ requested_by: string; party_name: string; company_id: string }>();
+  if (!row || !(await entitiesOfUser(c.env.DB, user.id)).includes(row.company_id as EntityId)) throw new ApiError(404, "not_found", "Approval request not found");
   const res = await c.env.DB.prepare("UPDATE billing_approvals SET status='rejected', decided_by=?, decided_at=?, decision_note=? WHERE id=? AND status='pending'").bind(user.id, now(), reason, id).run();
   if (!res.meta.changes) throw new ApiError(409, "already_decided", "This request has already been decided");
   await notify(c, row.requested_by, "Invoice rejected", `${row.party_name}: ${reason}`, id).run();

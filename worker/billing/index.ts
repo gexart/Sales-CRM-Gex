@@ -19,6 +19,8 @@ import { documentRoutes } from "./routes/documents";
 import { paymentRoutes } from "./routes/payments";
 import { einvoiceRouter } from "./routes/einvoice";
 import { offlineRouter } from "./routes/offline";
+import { booksFor, entitiesOfUser, requestEntity } from "./entity";
+import { entityById, parseEntityList } from "../../shared/billing/entities";
 
 export { BillingDO } from "./billing-do";
 
@@ -32,7 +34,6 @@ export { BillingDO } from "./billing-do";
  */
 export const billingRoutes = new Hono<AppEnv>();
 
-const ready = new Set<string>();
 const PREFIX = "/api/v1/billing";
 
 type EstLine = { quantityThousandths: number; unitPricePaise: number; discountPaise?: number; taxRatePercent?: number; isTaxInclusive?: boolean };
@@ -57,7 +58,8 @@ billingRoutes.use("*", async (c, next) => {
 
   const path = (c.req.path.startsWith(PREFIX) ? c.req.path.slice(PREFIX.length) : c.req.path).replace(/\/+$/, "") || "/";
   const method = c.req.method;
-  const companyId = c.req.header("X-Company-Id") || "default";
+  const entities = await entitiesOfUser(c.env.DB, user.id);
+  const companyId = await requestEntity(c, entities);
   const hints: { docType?: string; target?: string } = {};
   if (method === "POST" && (path === "/documents" || CONVERT_RE.test(path))) {
     const body: any = await c.req.json().catch(() => null);
@@ -117,17 +119,17 @@ billingRoutes.use("*", async (c, next) => {
       )
         .bind(id, companyId, "sales_invoice", "pending", user.id, JSON.stringify(d), d.partyName, total, reasons.join("; "), now(), clientRef)
         .run();
-      // Tell everyone who can approve (and admins) that something is waiting.
+      // Tell everyone who can approve (and admins) that something is waiting, if they can see this entity.
       const approvers = await c.env.DB.prepare(
-        `SELECT u.id FROM users u LEFT JOIN billing_roles r ON r.id = u.billing_role_id
+        `SELECT u.id, u.billing_entities FROM users u LEFT JOIN billing_roles r ON r.id = u.billing_role_id
          WHERE u.status='active' AND u.id <> ? AND (u.role='admin' OR r.permissions LIKE '%"invoice.approve"%' OR u.billing_extra_permissions LIKE '%"invoice.approve"%')`,
       )
         .bind(user.id)
-        .all<{ id: string }>();
+        .all<{ id: string; billing_entities: string | null }>();
       const t = now();
-      const stmts = (approvers.results ?? []).map((a) =>
+      const stmts = (approvers.results ?? []).filter((a) => parseEntityList(a.billing_entities).includes(companyId)).map((a) =>
         c.env.DB.prepare("INSERT INTO notifications (id, user_id, type, title, body, entity_type, entity_id, created_at) VALUES (?,?,?,?,?,?,?,?)").bind(
-          newId(), a.id, "billing_approval", "Invoice waiting for approval", `${user.name}: ${d.partyName} · ₹${(total / 100).toLocaleString("en-IN")}`, "billing_approval", id, t,
+          newId(), a.id, "billing_approval", "Invoice waiting for approval", `${entityById(companyId).short} · ${user.name}: ${d.partyName} · ₹${(total / 100).toLocaleString("en-IN")}`, "billing_approval", id, t,
         ),
       );
       if (stmts.length) await c.env.DB.batch(stmts);
@@ -138,11 +140,8 @@ billingRoutes.use("*", async (c, next) => {
     }
   }
 
-  const stub = c.env.BILLING_DO.get(c.env.BILLING_DO.idFromName(companyId));
-  if (!ready.has(companyId)) {
-    await stub.initBusiness({ businessId: companyId, businessName: c.env.APP_NAME || "Gexart", stateCode: "19", address: "", phone: "" });
-    ready.add(companyId);
-  }
+  const stub = await booksFor(c.env, companyId);
+  c.set("entities" as never, entities as never);
   c.set("billingStub" as never, stub as never);
   c.set("businessStub" as never, stub as never);
   c.set("businessId" as never, companyId as never);
@@ -189,6 +188,14 @@ billingRoutes.use("*", async (c, next) => {
 });
 billingRoutes.use("*", placeholderIds);
 
+billingRoutes.get("/next-number", async (c) => {
+  const type = c.req.query("type") ?? "";
+  if (!/^[A-Z_]{2,30}$/.test(type)) return c.json({ error: "Unknown document type" }, 400);
+  const date = c.req.query("date") ?? "";
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const stub = (c as any).get("businessStub");
+  return c.json({ ok: true, number: await stub.peekNumber(type, /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined, c.req.query("partyId") || undefined) });
+});
 const mount: Array<[string, Hono<any>]> = [
   ["/masters", mastersRoutes], ["/accounting", accountingRoutes], ["/sales", salesRoutes], ["/purchases", purchaseRoutes],
   ["/expenses", expenseRoutes], ["/inventory", inventoryRoutes], ["/reports", reportRoutes], ["/settings", settingsRoutes],

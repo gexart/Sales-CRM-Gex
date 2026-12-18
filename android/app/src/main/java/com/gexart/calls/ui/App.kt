@@ -86,7 +86,11 @@ import com.gexart.calls.core.str
 import org.json.JSONObject
 
 /** Who is signed in and what they may do. */
-class Session(val name: String, val email: String, val role: String, private val permissions: Set<String>) {
+class Session(
+    val name: String, val email: String, val role: String, private val permissions: Set<String>,
+    /** Businesses this person can bill from, and the company's default one. */
+    val entities: List<String> = emptyList(), val defaultEntity: String = "default",
+) {
     fun can(vararg p: String) = p.any { it in permissions }
     val billing get() = permissions.isNotEmpty() && can("billing.access")
 }
@@ -96,7 +100,12 @@ val LocalNav = staticCompositionLocalOf<NavHostController> { error("no navigatio
 val LocalSignOut = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** Opens one of the CRM's pages inside the app, for the screens that are not native. */
-fun openWeb(context: Context, path: String) = context.startActivity(Intent(context, WebActivity::class.java).putExtra("path", path))
+fun openWeb(context: Context, path: String) {
+    // Billing pages open on the same business as the screen they were opened from.
+    val entity = Api.entity.value?.takeIf { path.startsWith("/billing") }
+    val address = if (entity == null) path else path + (if ('?' in path) "&" else "?") + "entity=" + entity
+    context.startActivity(Intent(context, WebActivity::class.java).putExtra("path", address))
+}
 
 private sealed interface Auth {
     data object Checking : Auth
@@ -111,13 +120,16 @@ private suspend fun loadSession(): Auth {
         Api.wipe()
         return Auth.SignedOut
     }
-    val permissions = try {
-        val list = Api.get("/billing-access/me").getJSONObject("data").getJSONArray("permissions")
-        (0 until list.length()).map { list.getString(it) }.toSet()
+    val me = try {
+        Api.get("/billing-access/me").getJSONObject("data")
     } catch (e: com.gexart.calls.core.ApiError) {
-        if (e.status == 0) throw e else emptySet()
+        if (e.status == 0) throw e else JSONObject()
     }
-    return Auth.In(Session(user.str("name"), user.str("email"), user.str("role"), permissions))
+    fun strings(key: String) = me.optJSONArray(key)?.let { list -> (0 until list.length()).map { list.getString(it) } }.orEmpty()
+    val entities = strings("entities")
+    val preferred = me.str("defaultEntity").ifBlank { "default" }
+    if (Api.entity.value !in entities) (if (preferred in entities) preferred else entities.firstOrNull())?.let { Api.open(it) }
+    return Auth.In(Session(user.str("name"), user.str("email"), user.str("role"), strings("permissions").toSet(), entities, preferred))
 }
 
 @Composable
@@ -234,6 +246,7 @@ private fun Home() {
         topBar = {
             Column {
                 if (session.billing) SectionSwitch(where) else Header()
+                if (inBilling) EntitySwitch()
                 UpdateBanner()
                 SavedBanner()
             }
@@ -246,7 +259,8 @@ private fun Home() {
             }
         },
     ) { pad ->
-        Box(Modifier.padding(pad)) {
+        // Keyed on the business, so every list is loaded afresh after switching.
+        Box(Modifier.padding(pad)) { androidx.compose.runtime.key(if (inBilling) Api.entity.value else null) {
             if (inBilling) {
                 when (tab) {
                     0 -> BillingHome(where)
@@ -264,7 +278,7 @@ private fun Home() {
                     else -> CrmMore()
                 }
             }
-        }
+        } }
     }
 }
 

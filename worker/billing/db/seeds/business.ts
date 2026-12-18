@@ -8,6 +8,8 @@ export interface SeedBusinessOptions {
   phone: string;
   gstin?: string;
   invoicePrefix?: string; // e.g. "GX/26-27/"
+  /** Put in front of every other series, so a second business's numbers cannot be mistaken for the first's. */
+  seriesTag?: string; // e.g. "PL"
 }
 
 export interface UnitDefinition {
@@ -193,7 +195,7 @@ export function seedBusinessDatabase(sql: any, options: SeedBusinessOptions): vo
     sql.exec(
       `INSERT OR IGNORE INTO document_series (id, branch_id, doc_type, prefix, next_number, fy_suffix_enabled, financial_year, padding, is_default, updated_at)
        VALUES (?, ?, ?, ?, ?, 1, ?, 4, 1, ?)`,
-      newId(), defaultBranchId, s.type, s.prefix, s.next, currentFy, now,
+      newId(), defaultBranchId, s.type, s.type === 'INVOICE' ? s.prefix : `${options.seriesTag ?? ''}${s.prefix}`, s.next, currentFy, now,
     );
   }
 }

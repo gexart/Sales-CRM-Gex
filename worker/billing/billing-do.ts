@@ -9,6 +9,7 @@ import { resolveLocation } from './services/location';
 import type { TradeDocStatus } from '@billing/shared';
 import { seedBusinessDatabase, SeedBusinessOptions } from './db/seeds/business';
 import { PartyService, PartyInput, PartyRecord } from './services/party';
+import { addItem, exportShared, getItemRow, getPartyRow, importShared, putParty, type SharedExport } from './services/shared-records';
 import { ItemService, ItemInput, ItemRecord } from './services/item';
 import { BankService, BankAccountInput, BankAccountRecord } from './services/bank';
 import {
@@ -164,6 +165,21 @@ export class BillingDO extends DurableObject {
     return (this.ctx.storage as any).transactionSync(() => saveSeriesSetting(sql, input));
   }
 
+  /** The number the next document of this kind would get. Allocates and rolls back, so nothing is used up. */
+  async peekNumber(docType: string, date?: string, partyId?: string): Promise<string> {
+    const rollback = new Error('PEEK');
+    let number = '';
+    try {
+      this.tx(() => {
+        number = allocateDocNumber(this.platformSql, { docType, date, partyId }).docNumber;
+        throw rollback;
+      });
+    } catch (e) {
+      if (e !== rollback) throw e;
+    }
+    return number;
+  }
+
   async nextDocNumber(docType: string, branchId?: string): Promise<{ docNumber: string; seriesId: string }> {
     const sql = (this.ctx.storage as any).sql;
     if (!sql) throw new Error('SQLite storage unavailable');
@@ -314,6 +330,31 @@ export class BillingDO extends DurableObject {
 
   async listParties(options: { type?: string; search?: string; limit?: number; offset?: number } = {}): Promise<{ parties: PartyRecord[]; total: number }> {
     return this.partyService.list(options);
+  }
+
+  // Customers shared between the businesses, and the first copy into a new one.
+  async exportShared(): Promise<SharedExport> {
+    return exportShared((this.ctx.storage as any).sql);
+  }
+
+  async importShared(data: SharedExport, legalName: string): Promise<void> {
+    this.tx(() => importShared((this.ctx.storage as any).sql, data, legalName));
+  }
+
+  async getPartyRow(id: string): Promise<Record<string, unknown> | null> {
+    return getPartyRow((this.ctx.storage as any).sql, id);
+  }
+
+  async putParty(row: Record<string, unknown>, revive: boolean): Promise<void> {
+    this.tx(() => putParty((this.ctx.storage as any).sql, row, revive));
+  }
+
+  async getItemRow(id: string): Promise<Record<string, unknown> | null> {
+    return getItemRow((this.ctx.storage as any).sql, id);
+  }
+
+  async addItem(row: Record<string, unknown>): Promise<void> {
+    this.tx(() => addItem((this.ctx.storage as any).sql, row));
   }
 
   async getPartyLedger(partyId: string) {

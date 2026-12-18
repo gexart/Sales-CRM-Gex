@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { AppEnv } from "../env";
 import { buildAccess, SYSTEM_ROLES, type EffectiveAccess, type RoleLimits } from "../../shared/access";
 import { newId, now } from "../lib/util";
+import { entitiesOfUser } from "./entity";
 
 /** Insert/refresh the built-in role templates (idempotent). Custom roles are never touched. */
 let rolesSeeded = false;
@@ -32,6 +33,8 @@ const parseJson = <T>(s: unknown, fallback: T): T => {
 /** Effective billing access of the signed-in user (CRM admins: everything). */
 export async function loadAccess(c: Context<AppEnv>): Promise<EffectiveAccess> {
   const user = c.get("user");
+  // Someone given no entity has no billing at all, whatever their role says.
+  if (!(await entitiesOfUser(c.env.DB, user.id)).length) return buildAccess({ isAdmin: false, role: null });
   if (user.role === "admin") return buildAccess({ isAdmin: true, role: null });
   await ensureSystemRoles(c.env.DB);
   const row = await c.env.DB.prepare(
@@ -66,6 +69,9 @@ export function ruleFor(method: string, path: string, hints: { docType?: string;
   const read = m === "GET" || m === "HEAD";
   const all = (...k: string[]): Rule => ({ all: k });
   const is = (re: RegExp) => re.test(path);
+
+  // What the next number will be, shown before anything is created
+  if (is(/^\/next-number$/) && read) return all("billing.access");
 
   // Sales
   if (is(/^\/sales\/invoices$/)) return read ? all("invoice.view") : m === "POST" ? { special: "invoice_create" } : null;

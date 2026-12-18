@@ -3,6 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { FilePlus2, FileSignature, Receipt } from "lucide-react";
 import { Badge, Button, Card, CardHeader, useToast } from "./ui";
 import { api } from "../lib/api";
+import { EntityTag, openEntity } from "./entity";
+import { getEntity } from "../lib/entity";
 import { access, errMsg, inr, INVOICE_STATUS_TONE, useBillingAccess } from "../lib/billing";
 
 /**
@@ -38,8 +40,9 @@ export function AccountBilling({ accountId }: { accountId: string }) {
         {d?.invoices?.length ? (
           <div className="divide-y divide-line rounded-md border border-line">
             {d.invoices.map((i: any) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
-              <Link key={i.id} to={`/billing/invoices/${i.id}`} className="flex items-center gap-2 px-3 py-2 text-[13px] hover:bg-slate-50 dark:hover:bg-white/5">
+              <Link key={`${i.entity}-${i.id}`} to={`/billing/invoices/${i.id}`} onClick={(e) => { if (i.entity !== getEntity()) { e.preventDefault(); openEntity(i.entity, `/billing/invoices/${i.id}`); } }} className="flex items-center gap-2 px-3 py-2 text-[13px] hover:bg-slate-50 dark:hover:bg-white/5">
                 <span className="min-w-0 flex-1 truncate font-medium">{i.invoiceNo}</span>
+                <EntityTag id={i.entity} />
                 <span className="tabular-nums">{inr(i.totalPaise)}</span>
                 <Badge tone={INVOICE_STATUS_TONE[i.status] ?? "gray"}>{i.status}</Badge>
               </Link>

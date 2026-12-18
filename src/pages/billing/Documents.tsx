@@ -8,6 +8,7 @@ import { date as fmtDate } from "../../lib/format";
 import { addDays, bill, errMsg, fileUrl, inr, today, useBillingAccess } from "../../lib/billing";
 import { BillsTabs, Fab } from "./ui";
 import { LineEditor, PartyPicker, blankLine, rupeesToPaise, totalsOf, type Line, type Party } from "./parts";
+import { confirmCreate } from "../../components/confirm-create";
 
 const TYPES = [
   { value: "QUOTATION", label: "Quotations", one: "Quotation", perm: "quotation.create" },
@@ -77,7 +78,7 @@ function NewDoc({ open, type, label, partyId, onClose }: { open: boolean; type: 
     onError: (e) => toast("error", errMsg(e)),
   });
   return (
-    <SlideOver open={open} onClose={onClose} title={`New ${label.toLowerCase()}`} width="max-w-2xl" footer={<><div className="mr-auto text-sm font-semibold tabular-nums">≈ {inr(totalsOf(lines).total)}</div><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>Create</Button></>}>
+    <SlideOver open={open} onClose={onClose} title={`New ${label.toLowerCase()}`} width="max-w-2xl" footer={<><div className="mr-auto text-sm font-semibold tabular-nums">≈ {inr(totalsOf(lines).total)}</div><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready} loading={save.isPending} onClick={async () => { if (await confirmCreate({ what: label.toLowerCase(), numberType: type, date: today(), partyId: party!.id, party: party!.name, amountPaise: totalsOf(lines).total })) save.mutate(); }}>Create</Button></>}>
       <div className="space-y-4">
         <PartyPicker value={party} onPick={setParty} type={type === "PURCHASE_ORDER" ? "VENDOR" : "CUSTOMER"} label={type === "PURCHASE_ORDER" ? "Vendor" : "Customer"} />
         {(type === "QUOTATION" || type === "PROFORMA") && <Field label="Valid until"><input className="input" type="date" value={valid} onChange={(e) => setValid(e.target.value)} /></Field>}
@@ -111,7 +112,7 @@ function DocView({ id, onClose }: { id: string | null; onClose: () => void }) {
   });
   const targets: { to: string; label: string }[] = !d ? [] : (d.doc_type === "QUOTATION" ? [{ to: "PROFORMA", label: "Make proforma" }, { to: "SALES_ORDER", label: "Make sales order" }] : d.doc_type === "PROFORMA" ? [{ to: "SALES_ORDER", label: "Make sales order" }] : []).concat(["QUOTATION", "PROFORMA", "SALES_ORDER", "DELIVERY_CHALLAN"].includes(d.doc_type) && can("invoice.create") && d.status !== "CONVERTED" ? [{ to: "INVOICE", label: "Make tax invoice" }] : []);
   return (
-    <SlideOver open={!!id} onClose={onClose} title={d ? `${d.doc_no} · ${d.party_name}` : "Document"} width="max-w-xl" footer={<><Button icon={Printer} onClick={() => window.open(fileUrl(`/documents/${id}`, "pdf", true), "_blank", "noopener")}>PDF</Button><a href={fileUrl(`/documents/${id}`, "docx")}><Button>Word</Button></a>{(can("documents.convert") || can("invoice.create")) && targets.map((t) => <Button key={t.to} variant="primary" loading={convert.isPending} onClick={() => convert.mutate(t.to)}>{t.label}</Button>)}</>}>
+    <SlideOver open={!!id} onClose={onClose} title={d ? `${d.doc_no} · ${d.party_name}` : "Document"} width="max-w-xl" footer={<><Button icon={Printer} onClick={() => window.open(fileUrl(`/documents/${id}`, "pdf", true), "_blank", "noopener")}>PDF</Button><a href={fileUrl(`/documents/${id}`, "docx")}><Button>Word</Button></a>{(can("documents.convert") || can("invoice.create")) && targets.map((t) => <Button key={t.to} variant="primary" loading={convert.isPending} onClick={async () => { if (await confirmCreate({ what: t.to === "INVOICE" ? "invoice" : t.to.toLowerCase().replace("_", " "), numberType: t.to, party: d.party_name, amountPaise: d.total_paise })) convert.mutate(t.to); }}>{t.label}</Button>)}</>}>
       {!d ? <Skeleton className="h-32" /> : (
         <div className="space-y-3 text-[13px]">
           <div className="flex justify-between text-muted"><span>{fmtDate(d.date)}</span><Badge>{d.status}</Badge></div>

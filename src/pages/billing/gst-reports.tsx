@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, FileText } from "lucide-react";
 import { Button, Card, EmptyState, ErrorState, Field, Skeleton } from "../../components/ui";
 import { bill, inr } from "../../lib/billing";
+import { withEntity } from "../../lib/entity";
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -183,7 +184,7 @@ export function TallyTab() {
   const settings = useQuery({ queryKey: ["billing-settings"], queryFn: () => bill.get("/settings/billing"), staleTime: 60_000 });
   const [name, setName] = useState("");
   const company = name || settings.data?.billing?.company?.legalName || "";
-  const url = `/api/v1/billing/accounting/tally-xml?startDate=${from}&endDate=${to}&companyName=${encodeURIComponent(company)}`;
+  const url = withEntity(`/api/v1/billing/accounting/tally-xml?startDate=${from}&endDate=${to}&companyName=${encodeURIComponent(company)}`);
   return (
     <Card className="space-y-3 p-3.5">
       <div className="font-medium">Export to Tally</div>

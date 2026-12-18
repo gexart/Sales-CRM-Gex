@@ -39,10 +39,16 @@ describe("payment reminders", () => {
 
   const env = (reminders: object, asked: string[][], chosen: object[] = []) =>
     ({
-      DB: { prepare: () => ({ all: async () => ({ results: chosen }) }) },
+      // The "copied" marker exists, so the second business is already set up.
+      DB: { prepare: () => ({ all: async () => ({ results: chosen }), bind: () => ({ first: async () => ({ value: "done" }) }) }) },
       BILLING_DO: {
-        idFromName: () => "id",
-        get: () => ({ getAllSettings: async () => ({ billing_settings: { reminders } }), invoicesDueForReminder: async (d: string[]) => (asked.push(d), []) }),
+        idFromName: (name: string) => name,
+        // Only the original books are watched here; the other business has nothing due.
+        get: (name: string) => ({
+          initBusiness: async () => ({}),
+          getAllSettings: async () => ({ billing_settings: { reminders: name === "default" ? reminders : {} } }),
+          invoicesDueForReminder: async (d: string[]) => (name === "default" && asked.push(d), []),
+        }),
       },
     }) as unknown as Env;
   const morning = new Date("2026-12-04T05:30:00Z"); // 11:00 in India

@@ -6,7 +6,7 @@ import { bill } from "./billing";
  * Each carries a reference so a retry can never create the same request twice (the server de-duplicates on it).
  */
 const KEY = "gexart-offline-invoice-requests";
-export interface QueuedRequest { ref: string; body: unknown; at: string; party: string }
+export interface QueuedRequest { ref: string; body: unknown; at: string; party: string; entity?: string }
 
 function read(): QueuedRequest[] {
   try {
@@ -27,8 +27,8 @@ function write(list: QueuedRequest[]) {
 export const queuedCount = () => read().length;
 export const newRef = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
-export function queueInvoiceRequest(body: unknown, party: string, ref = newRef()) {
-  write([...read(), { ref, body, at: new Date().toISOString(), party }]);
+export function queueInvoiceRequest(body: unknown, party: string, ref = newRef(), entity?: string) {
+  write([...read(), { ref, body, at: new Date().toISOString(), party, entity }]);
   return ref;
 }
 
@@ -42,7 +42,7 @@ export async function flushQueue(): Promise<{ sent: number; dropped: number; lef
   try {
     for (const item of read()) {
       try {
-        await bill.post("/sales/invoices", item.body, { "x-client-ref": item.ref });
+        await bill.post("/sales/invoices", item.body, { "x-client-ref": item.ref, ...(item.entity ? { "X-Company-Id": item.entity } : {}) });
         write(read().filter((q) => q.ref !== item.ref));
         sent++;
       } catch (e) {

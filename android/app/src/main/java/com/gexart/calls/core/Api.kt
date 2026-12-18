@@ -30,6 +30,15 @@ object Api {
     lateinit var base: String
         private set
 
+    /** The business being billed from. Null until the person's access is known; a fresh start opens the default one. */
+    val entity = mutableStateOf<String?>(null)
+
+    /** Everything remembered belongs to one business, so it is dropped when another is opened. */
+    fun open(id: String) {
+        forget()
+        entity.value = id
+    }
+
     /** Called when the server says the session has ended. */
     var onSignedOut: () -> Unit = {}
 
@@ -74,10 +83,11 @@ object Api {
         forget()
         saved?.wipe()
         showingSavedFrom.value = null
+        entity.value = null
     }
 
     suspend fun get(path: String): JSONObject {
-        val address = "$base$path"
+        val address = "$base$path" + (entity.value?.let { "#$it" } ?: "")
         val answer = try {
             call("GET", path, null).also {
                 showingSavedFrom.value = null
@@ -104,6 +114,7 @@ object Api {
         val payload = body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
             ?: if (method == "POST" || method == "PUT" || method == "PATCH") "{}".toRequestBody("application/json".toMediaType()) else null
         val request = Request.Builder().url("$base/api/v1$path").method(method, payload).header("x-requested-with", "gexart-crm").header("accept", "application/json")
+        entity.value?.let { request.header("X-Company-Id", it) }
         headers.forEach { (k, v) -> request.header(k, v) }
         try {
             http.newCall(request.build()).execute().use { res ->
@@ -125,7 +136,9 @@ object Api {
         val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
         val file = File(dir, fileName.replace(Regex("[\\\\/:*?\"<>|]"), "-"))
         try {
-            http.newCall(Request.Builder().url("$base/api/v1$path").build()).execute().use { res ->
+            val request = Request.Builder().url("$base/api/v1$path")
+            entity.value?.let { request.header("X-Company-Id", it) }
+            http.newCall(request.build()).execute().use { res ->
                 if (!res.isSuccessful) throw ApiError(res.code, "The file could not be created (${res.code})")
                 file.outputStream().use { out -> res.body!!.byteStream().copyTo(out) }
             }

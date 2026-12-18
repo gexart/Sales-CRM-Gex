@@ -5,9 +5,14 @@ import { Check, ClipboardCheck, X } from "lucide-react";
 import { PageHeader } from "../../components/layout";
 import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, Skeleton, Tabs, useToast } from "../../components/ui";
 import { relative } from "../../lib/format";
-import { access, bill, errMsg, inr, useBillingAccess } from "../../lib/billing";
+import { access, errMsg, inr, useBillingAccess } from "../../lib/billing";
 import { getAutoWhatsApp, invoiceMessage, openWhatsApp } from "../../lib/invoice-share";
 import { hasDigits } from "../../lib/contact-links";
+import { confirmCreate } from "../../components/confirm-create";
+import { EntityTag, openEntity } from "../../components/entity";
+import { api } from "../../lib/api";
+import { getEntity } from "../../lib/entity";
+import type { EntityId } from "../../../shared/billing/entities";
 
 type Status = "pending" | "approved" | "rejected" | "all";
 const TONE = { pending: "amber", approved: "green", rejected: "red", cancelled: "gray" } as const;
@@ -30,13 +35,13 @@ export function ApprovalsPage() {
     qc.invalidateQueries({ queryKey: ["billing-invoices"] });
   };
   const approve = useMutation({
-    mutationFn: (id: string) => access.post(`/approvals/${id}/approve`, {}),
+    mutationFn: (v: { id: string; entity: EntityId }) => access.post(`/approvals/${v.id}/approve`, { entity: v.entity }),
     onSuccess: async (r) => {
       toast("success", `Approved. Invoice ${r.data.invoiceNo ?? ""} created.`);
       refresh();
       if (getAutoWhatsApp() && r.data.invoiceId) {
         try {
-          const inv = (await bill.get(`/sales/invoices/${r.data.invoiceId}`)).invoice;
+          const inv = (await api.get<any>(`/billing/sales/invoices/${r.data.invoiceId}`, { "X-Company-Id": r.data.entity })).invoice; // eslint-disable-line @typescript-eslint/no-explicit-any
           if (hasDigits(inv.party_phone ?? "")) openWhatsApp(inv.party_phone, invoiceMessage({ party: inv.party_name, invoiceNo: inv.invoice_no, totalPaise: inv.total_paise, balancePaise: inv.balance_amount_paise, dueDate: inv.due_date, token: inv.shareToken }));
         } catch { /* the invoice exists; sharing is optional */ }
       }
@@ -78,6 +83,7 @@ export function ApprovalsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-[15px] font-semibold">{a.party_name}</span>
                       <Badge tone={TONE[a.status as keyof typeof TONE] ?? "gray"}>{a.status}</Badge>
+                      <EntityTag id={a.entity} />
                     </div>
                     <div className="mt-0.5 text-xs text-muted">
                       {a.requested_by_name} · {relative(a.created_at)}
@@ -85,7 +91,7 @@ export function ApprovalsPage() {
                     {a.reason && <div className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">{a.reason}</div>}
                     {a.decision_note && <div className="mt-1 text-xs text-muted">Note: {a.decision_note}</div>}
                     {a.status === "approved" && a.result_no && (
-                      <Link className="mt-1 inline-block text-xs font-medium text-brand-700 underline" to={`/billing/invoices/${a.result_id}`}>Invoice {a.result_no}</Link>
+                      <Link className="mt-1 inline-block text-xs font-medium text-brand-700 underline" to={`/billing/invoices/${a.result_id}`} onClick={(e) => { if (a.entity !== getEntity()) { e.preventDefault(); openEntity(a.entity, `/billing/invoices/${a.result_id}`); } }}>Invoice {a.result_no}</Link>
                     )}
                   </div>
                   <div className="text-right">
@@ -98,7 +104,7 @@ export function ApprovalsPage() {
                   <div className="mt-3 flex gap-2">
                     {canDecide && (
                       <>
-                        <Button variant="primary" className="h-10 flex-1 sm:h-8 sm:flex-none" icon={Check} loading={approve.isPending && approve.variables === a.id} onClick={() => approve.mutate(a.id)}>Approve</Button>
+                        <Button variant="primary" className="h-10 flex-1 sm:h-8 sm:flex-none" icon={Check} loading={approve.isPending && approve.variables?.id === a.id} onClick={async () => { const entity = await confirmCreate({ what: "invoice", title: "Approve and create this invoice?", button: "Yes, approve", numberType: "INVOICE", party: a.party_name, amountPaise: a.amount_paise, choose: true, initial: a.entity }); if (entity) approve.mutate({ id: a.id, entity }); }}>Approve</Button>
                         <Button variant="secondary" className="h-10 flex-1 sm:h-8 sm:flex-none" icon={X} onClick={() => setRejecting(a.id)}>Reject</Button>
                       </>
                     )}

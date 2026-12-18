@@ -8,6 +8,8 @@ import {
 import { api, qs, type Page, type Row } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useBillingAccess } from "../lib/billing";
+import { EntityBar } from "./entity";
+import { ConfirmCreateHost } from "./confirm-create";
 import { CONFIGS, type EntityConfig } from "../lib/entities";
 import { dateTime, isOverdue, relative } from "../lib/format";
 import { ROLES, labelOf } from "../../shared/enums";
@@ -51,6 +53,7 @@ const NAV: { group?: string; items: NavItem[] }[] = [
   {
     group: "Sales",
     items: [
+      { to: "/billing", label: "Billing home", icon: Landmark, perm: ["billing.access"] },
       { to: "/billing/invoices", label: "Invoices", icon: Receipt, perm: ["invoice.view"] },
       { to: "/billing/credit-notes", label: "Credit notes", icon: FileMinus2, perm: ["invoice.view"] },
       { to: "/billing/subscriptions", label: "Subscriptions", icon: Repeat, perm: ["invoice.create"] },
@@ -80,7 +83,6 @@ const NAV: { group?: string; items: NavItem[] }[] = [
   {
     group: "Billing",
     items: [
-      { to: "/billing", label: "Billing home", icon: Landmark, perm: ["billing.access"] },
       { to: "/billing/parties", label: "Parties", icon: Users, perm: ["parties.view"] },
       { to: "/billing/import", label: "Import", icon: FileUp, perm: ["parties.manage", "items.manage"] },
       { to: "/billing/items", label: "Items & services", icon: Package, perm: ["items.view"] },
@@ -152,13 +154,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       <div className="gx-sidebar-scroll flex-1 overflow-y-auto px-3 pt-2 pb-5">
         {groups.map((g, i) => (
-          <div key={i} className={g.group ? "mt-5" : "mt-1"}>
+          <div key={i} className={g.group ? "mt-3 border-t border-snow/10 pt-3" : "mt-1"}>
             {g.group && <div className="mb-1.5 px-2.5 text-[10px] font-semibold tracking-[0.16em] text-snow/35 uppercase">{g.group}</div>}
             {g.items.map((it) => (
               <NavLink
                 key={it.to}
                 to={it.to}
-                end={it.to === "/"}
+                end={it.to === "/" || it.to === "/billing"}
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
@@ -497,6 +499,7 @@ export function AppShell() {
             <UserMenu />
           </div>
         </header>
+        <ConfirmCreateHost />
         <main className="flex-1 overflow-y-auto overscroll-contain">
           <Suspense
             fallback={
@@ -505,6 +508,7 @@ export function AppShell() {
               </div>
             }
           >
+            <EntityBar visible={inBilling} />
             <Outlet />
           </Suspense>
         </main>

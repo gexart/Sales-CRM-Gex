@@ -9,6 +9,7 @@ import { addDays, bill, errMsg, inr, today, useBillingAccess } from "../../lib/b
 import { BillsTabs, Fab } from "./ui";
 import { TdsDialog } from "./tds";
 import { LineEditor, PartyPicker, blankLine, rupeesToPaise, totalsOf, type Line, type Party } from "./parts";
+import { confirmCreate } from "../../components/confirm-create";
 
 const TONE: Record<string, "green" | "amber" | "red" | "gray"> = { PAID: "green", UNPAID: "amber", PARTIALLY_PAID: "amber", CANCELLED: "gray" };
 const billLines = (lines: Line[]) => lines.map((l) => ({ itemId: l.itemId, quantityThousandths: Math.round(Number(l.qty) * 1000), unitPricePaise: rupeesToPaise(l.price), taxRateBasisPoints: Math.round(l.taxPct * 100), discountPaise: rupeesToPaise(l.disc) }));
@@ -66,7 +67,7 @@ function NewBill({ open, onClose }: { open: boolean; onClose: () => void }) {
     onError: (e) => toast("error", errMsg(e)),
   });
   return (
-    <SlideOver open={open} onClose={onClose} title="New purchase" width="max-w-2xl" footer={<><div className="mr-auto text-sm font-semibold tabular-nums">≈ {inr(totalsOf(lines).total)}</div><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>Save</Button></>}>
+    <SlideOver open={open} onClose={onClose} title="New purchase" width="max-w-2xl" footer={<><div className="mr-auto text-sm font-semibold tabular-nums">≈ {inr(totalsOf(lines).total)}</div><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready} loading={save.isPending} onClick={async () => { if (await confirmCreate({ what: "purchase bill", numberType: "BILL", date, partyId: party!.id, party: party!.name, amountPaise: totalsOf(lines).total })) save.mutate(); }}>Save</Button></>}>
       <div className="space-y-4">
         <PartyPicker value={party} onPick={setParty} type="VENDOR" label="Vendor" />
         <div className="grid grid-cols-3 gap-3">
@@ -165,7 +166,7 @@ function NewDebitNote({ open, onClose, onDone }: { open: boolean; onClose: () =>
     onError: (e) => toast("error", errMsg(e)),
   });
   return (
-    <SlideOver open={open} onClose={onClose} title="New debit note" width="max-w-2xl" footer={<><div className="mr-auto text-sm font-semibold tabular-nums">≈ {inr(totalsOf(lines).total)}</div><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>Create</Button></>}>
+    <SlideOver open={open} onClose={onClose} title="New debit note" width="max-w-2xl" footer={<><div className="mr-auto text-sm font-semibold tabular-nums">≈ {inr(totalsOf(lines).total)}</div><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready} loading={save.isPending} onClick={async () => { const b = (bills.data?.bills ?? []).find((x: { id: string }) => x.id === billId); if (await confirmCreate({ what: "debit note", numberType: "DEBIT_NOTE", party: b?.party_name, amountPaise: totalsOf(lines).total, note: b ? `Against purchase ${b.bill_no}` : undefined })) save.mutate(); }}>Create</Button></>}>
       <div className="space-y-4">
         <Field label="Against purchase" required><Select value={billId} placeholder="Choose the purchase" onChange={(e) => setBillId(e.target.value)} options={(bills.data?.bills ?? []).map((b: any) => ({ value: b.id, label: `${b.bill_no} · ${inr(b.total_paise)}` }))} /></Field> {/* eslint-disable-line @typescript-eslint/no-explicit-any */}
         <Field label="Reason" required><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Goods returned" /></Field>

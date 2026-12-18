@@ -457,6 +457,41 @@ fun InvoiceNew(partyId: String?) {
         )
     }
 
+    // The business the invoice (or the request for one) goes to; asked for in the confirmation.
+    var confirming by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf("") }
+    val direct = me.can("invoice.create")
+
+    fun send() {
+        confirming = false
+        action.run {
+            val request = body()
+            // Asked from another business: this one's bank account and signature do not belong to it.
+            if (target != Api.entity.value) { request.remove("bankAccountId"); request.remove("signatoryName") }
+            val result = Api.post("/billing/sales/invoices", request, mapOf("x-client-ref" to ref, "X-Company-Id" to target))
+            val id = result.optJSONObject("invoice")?.str("id").orEmpty()
+            nav.popBackStack()
+            if (id.isNotBlank()) {
+                toast(context, "Invoice created")
+                nav.navigate("invoice/$id")
+            } else {
+                toast(context, "Sent for approval")
+            }
+        }
+    }
+    if (confirming) ConfirmCreate(
+        title = if (direct) "Create this invoice?" else "Send this for approval?",
+        button = if (direct) "Yes, create" else "Yes, send",
+        entity = target, choices = if (direct) emptyList() else me.entities, onChoose = { target = it },
+        rows = listOfNotNull(
+            if (direct) "Number" to (number?.trim()?.ifBlank { null } ?: nextNumber.ifBlank { "..." }) else null,
+            "Customer" to party?.str("name")?.trim().orEmpty(),
+            "Amount" to money(total),
+        ),
+        note = if (direct) "If that number has just been taken, the next one is used." else "The number is given when it is approved.",
+        onBack = { confirming = false }, onYes = { send() },
+    )
+
     Page("New invoice", { nav.popBackStack() }, bottom = {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -464,19 +499,7 @@ fun InvoiceNew(partyId: String?) {
                     Text("Total", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(money(total), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
-                Button(onClick = {
-                    action.run {
-                        val result = Api.post("/billing/sales/invoices", body(), mapOf("x-client-ref" to ref))
-                        val id = result.optJSONObject("invoice")?.str("id").orEmpty()
-                        nav.popBackStack()
-                        if (id.isNotBlank()) {
-                            toast(context, "Invoice created")
-                            nav.navigate("invoice/$id")
-                        } else {
-                            toast(context, "Sent for approval")
-                        }
-                    }
-                }, enabled = ready && !action.busy, modifier = Modifier.height(50.dp).width(150.dp)) { Text(if (action.busy) "Saving..." else "Save", fontSize = 16.sp) }
+                Button(onClick = { target = if (direct) Api.entity.value ?: me.defaultEntity else me.defaultEntity.takeIf { it in me.entities } ?: Api.entity.value.orEmpty(); confirming = true}, enabled = ready && !action.busy, modifier = Modifier.height(50.dp).width(150.dp)) { Text(if (action.busy) "Saving..." else if (direct) "Save" else "Send", fontSize = 16.sp) }
             }
         }
     }) { pad ->

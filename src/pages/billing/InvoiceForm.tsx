@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Printer } from "lucide-react";
@@ -9,6 +9,9 @@ import { access, addDays, bill, errMsg, inr, today, useBillingAccess } from "../
 import { hasDigits } from "../../lib/contact-links";
 import { getAutoWhatsApp, invoiceMessage, openWhatsApp, setAutoWhatsApp } from "../../lib/invoice-share";
 import { newRef, queueInvoiceRequest } from "../../lib/offline-queue";
+import { confirmCreate } from "../../components/confirm-create";
+import { getEntity, withEntity } from "../../lib/entity";
+import type { EntityId } from "../../../shared/billing/entities";
 import { reminderSchedule } from "../../../shared/billing/reminder";
 import { LineEditor, PartyPicker, blankLine, rupeesToPaise, totalsOf, type Line, type Party } from "./parts";
 import { SavedText } from "./saved-text";
@@ -133,12 +136,19 @@ export function NewInvoicePage() {
     toast("success", `Invoice ${i?.invoiceNo ?? ""} created`);
     // Further payments of a split payment are recorded against the new invoice.
     if (i?.id) for (const sp of splits) if (rupeesToPaise(sp.amt) > 0 && !paidFull) bill.post(`/sales/invoices/${i.id}/payments`, { amountPaise: rupeesToPaise(sp.amt), paymentMode: sp.mode, branchId: i.branchId, date: inv, notifyCustomer: notify === false ? false : undefined }).catch((e) => toast("error", errMsg(e)));
-    if (print && i?.id) window.open(`/api/v1/billing/sales/invoices/${i.id}/pdf?inline=1`, "_blank", "noopener");
+    if (print && i?.id) window.open(withEntity(`/api/v1/billing/sales/invoices/${i.id}/pdf?inline=1`), "_blank", "noopener");
     else if (autoWa && party && hasDigits(party.phone ?? "")) openWhatsApp(party.phone!, invoiceMessage({ party: party.name, invoiceNo: i?.invoiceNo, totalPaise: i?.totalPaise ?? i?.total_paise ?? total, balancePaise: Math.max(0, total - paidPaise), dueDate: due, token: i?.shareToken ?? r.shareToken }));
     nav(`/billing/invoices/${i?.id}`);
   };
+  // The business the request or invoice goes to, as answered in the confirmation.
+  const target = useRef<EntityId | null>(null);
+  const bodyFor = () => {
+    const b = body();
+    // Asked from another business: its bank accounts and signatures are not this one's.
+    return target.current && target.current !== getEntity() ? { ...b, bankAccountId: undefined, signatoryName: undefined } : b;
+  };
   const save = useMutation({
-    mutationFn: (_print: boolean) => (editId ? bill.put(`/sales/invoices/${editId}`, body()) : bill.post("/sales/invoices", body(), { "x-client-ref": ref })),
+    mutationFn: (_print: boolean) => (editId ? bill.put(`/sales/invoices/${editId}`, body()) : bill.post("/sales/invoices", bodyFor(), { "x-client-ref": ref, ...(target.current ? { "X-Company-Id": target.current } : {}) })),
     onSuccess: (r, print) => {
       if (editId) {
         qc.invalidateQueries({ queryKey: ["billing-invoices"] });
@@ -150,12 +160,24 @@ export function NewInvoicePage() {
     },
     onError: (e) => {
       if (!(e instanceof ApiError) && !direct) {
-        queueInvoiceRequest(body(), party!.name, ref);
+        queueInvoiceRequest(bodyFor(), party!.name, ref, target.current ?? undefined);
         toast("success", "No connection. Saved on this phone and will be sent automatically.");
         nav("/billing/approvals");
       } else toast("error", errMsg(e));
     },
   });
+  /** Editing saves straight away; anything new is confirmed first. */
+  const submit = async (print: boolean) => {
+    if (!editId) {
+      const chosen = await confirmCreate({
+        what: "invoice", number: direct ? (billNo?.trim() || nextNo) : undefined, party: party!.name, amountPaise: total,
+        ...(direct ? { note: "If that number has just been taken, the next one is used." } : { title: "Send this for approval?", button: "Yes, send", choose: true, initial: me?.defaultEntity, note: "The number is given when it is approved." }),
+      });
+      if (!chosen) return;
+      target.current = chosen;
+    }
+    save.mutate(print);
+  };
   const saveDraft = useMutation({
     mutationFn: () => {
       const payload = { kind: "invoice", title: party?.name || "Untitled invoice", payload: formState() };
@@ -265,8 +287,8 @@ export function NewInvoicePage() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 basis-40"><div className="text-[11px] text-muted">Total</div><div className="text-lg font-semibold tabular-nums">{inr(total)}</div></div>
           {!editId && <Button loading={saveDraft.isPending} disabled={!party && lines.every((l) => !l.itemId)} onClick={() => saveDraft.mutate()}>Save as draft</Button>}
-          {direct && !editId && <Button icon={Printer} disabled={!ready} loading={save.isPending && save.variables === true} onClick={() => save.mutate(true)}>Save &amp; print</Button>}
-          <Button variant="primary" className="h-10 px-5 text-sm" disabled={!ready} loading={save.isPending && save.variables === false} onClick={() => save.mutate(false)}>{editId ? "Save changes" : direct ? "Save" : "Send for approval"}</Button>
+          {direct && !editId && <Button icon={Printer} disabled={!ready} loading={save.isPending && save.variables === true} onClick={() => submit(true)}>Save &amp; print</Button>}
+          <Button variant="primary" className="h-10 px-5 text-sm" disabled={!ready} loading={save.isPending && save.variables === false} onClick={() => submit(false)}>{editId ? "Save changes" : direct ? "Save" : "Send for approval"}</Button>
         </div>
       </div>
     </div>

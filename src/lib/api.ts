@@ -1,3 +1,4 @@
+import { entityHeader } from "./entity";
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -25,7 +26,7 @@ async function request<T>(method: string, path: string, body?: unknown, extra?: 
   const res = await fetch(`/api/v1${path}`, {
     method,
     credentials: "same-origin",
-    headers: { "content-type": "application/json", "x-requested-with": "gexart-crm", ...extra },
+    headers: { "content-type": "application/json", "x-requested-with": "gexart-crm", ...entityHeader(), ...extra },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = await res.json().catch(() => null);
@@ -38,7 +39,7 @@ async function request<T>(method: string, path: string, body?: unknown, extra?: 
 }
 
 async function upload<T>(path: string, form: FormData): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, { method: "POST", credentials: "same-origin", headers: { "x-requested-with": "gexart-crm" }, body: form });
+  const res = await fetch(`/api/v1${path}`, { method: "POST", credentials: "same-origin", headers: { "x-requested-with": "gexart-crm", ...entityHeader() }, body: form });
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error ?? {};
@@ -50,7 +51,7 @@ async function upload<T>(path: string, form: FormData): Promise<T> {
 export const api = {
   upload: <T = { data: Row }>(path: string, form: FormData) => upload<T>(path, form),
   del: <T = { data: Row }>(path: string, body?: unknown) => request<T>("DELETE", path, body),
-  get: <T = { data: Row }>(path: string) => request<T>("GET", path),
+  get: <T = { data: Row }>(path: string, headers?: Record<string, string>) => request<T>("GET", path, undefined, headers),
   post: <T = { data: Row }>(path: string, body?: unknown, headers?: Record<string, string>) => request<T>("POST", path, body ?? {}, headers),
   patch: <T = { data: Row }>(path: string, body: unknown) => request<T>("PATCH", path, body),
   put: <T = { data: Row }>(path: string, body: unknown) => request<T>("PUT", path, body),

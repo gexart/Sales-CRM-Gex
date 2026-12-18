@@ -10,6 +10,9 @@ import { PhoneActions } from "../../components/contact-actions";
 import { GstinStatus } from "./gstin";
 import { rupeesToPaise, useBillingMasters } from "./parts";
 import { Fab } from "./ui";
+import { EntityTicks } from "../../components/entity";
+import { withEntity } from "../../lib/entity";
+import type { EntityId } from "../../../shared/billing/entities";
 
 type PT = "CUSTOMER" | "VENDOR";
 
@@ -27,18 +30,23 @@ export function PartiesPage() {
   const q = useQuery({ queryKey: ["billing-parties", type, dq], queryFn: () => bill.get(`/masters/parties?type=${type}&search=${encodeURIComponent(dq)}&limit=100`) });
   const rows: any[] = q.data?.parties ?? []; // eslint-disable-line @typescript-eslint/no-explicit-any
   const blank = { name: "", company: "", phone: "", gstin: "", email: "", billingAddress: "", stateCode: "19", creditDays: "0" };
+  // null = not touched: a new customer goes to every business the person can use.
+  const [ticks, setTicks] = useState<EntityId[] | null>(null);
+  const mine = useBillingAccess().access?.entities ?? [];
+  const chosen = ticks ?? mine;
   const openEdit = async (id: string) => {
     try {
       const r = await bill.get(`/masters/parties/${id}`);
       const p = r.party ?? r;
       setF({ name: p.name ?? "", company: p.company ?? "", phone: p.phone ?? "", gstin: p.gstin ?? "", email: p.email ?? "", billingAddress: p.billingAddress ?? "", stateCode: p.stateCode ?? "19", creditDays: String(p.creditDays ?? 0) });
+      setTicks(p.availableIn ?? null);
       setEditing(id);
       setAdd(true);
     } catch (e) {
       toast("error", errMsg(e));
     }
   };
-  const close = () => (setAdd(false), setEditing(null), setF(blank));
+  const close = () => (setAdd(false), setEditing(null), setF(blank), setTicks(null));
   const [gone, setGone] = useState<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const removeParty = useMutation({
     mutationFn: (id: string) => bill.del(`/masters/parties/${id}`),
@@ -54,7 +62,8 @@ export function PartiesPage() {
   const save = useMutation({
     mutationFn: () => {
       const fields = { name: f.name, company: f.company, phone: f.phone, gstin: f.gstin || undefined, email: f.email, billingAddress: f.billingAddress, stateCode: f.stateCode, creditDays: Number(f.creditDays) || 0 };
-      return editing ? bill.put(`/masters/parties/${editing}`, fields) : bill.post("/masters/parties", { ...fields, company: f.company || undefined, email: f.email || undefined, billingAddress: f.billingAddress || undefined, type });
+      const entities = mine.length > 1 ? chosen : undefined;
+      return editing ? bill.put(`/masters/parties/${editing}`, { ...fields, entities }) : bill.post("/masters/parties", { ...fields, entities, company: f.company || undefined, email: f.email || undefined, billingAddress: f.billingAddress || undefined, type });
     },
     onSuccess: () => (toast("success", editing ? "Details updated" : "Saved"), close(), qc.invalidateQueries({ queryKey: ["billing-parties"] })),
     onError: (e) => toast("error", errMsg(e)),
@@ -93,6 +102,7 @@ export function PartiesPage() {
             <Field label="State code" help="19 = West Bengal"><input className="input" maxLength={2} value={f.stateCode} onChange={(e) => setF({ ...f, stateCode: e.target.value })} /></Field>
             <Field label="Credit days"><input className="input" inputMode="numeric" value={f.creditDays} onChange={(e) => setF({ ...f, creditDays: e.target.value })} /></Field>
           </div>
+          <EntityTicks value={chosen} onChange={setTicks} />
         </div>
       </Dialog>
     </div>
@@ -159,7 +169,7 @@ export function ItemsPage() {
       <Dialog open={!!removing} onClose={() => setRemoving(null)} title={`Delete ${removing?.type === "SERVICE" ? "service" : "item"}?`} footer={<><Button onClick={() => setRemoving(null)}>Keep it</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(removing.id)}>Delete</Button></>}>
         <p className="text-[13px] text-muted"><b>{removing?.name}</b> is removed from this list and can no longer be added to new invoices. Invoices already made keep it as it was.</p>
       </Dialog>
-      <Dialog open={!!labelItem} onClose={() => setLabelItem(null)} title={`Print labels: ${labelItem?.name ?? ""}`} footer={<><Button onClick={() => setLabelItem(null)}>Cancel</Button><Button variant="primary" onClick={() => (window.open(`/api/v1/billing/masters/items/labels?ids=${labelItem.id}&copies=${Math.max(1, Number(copies) || 1)}&inline=1`, "_blank", "noopener"), setLabelItem(null))}>Open labels</Button></>}>
+      <Dialog open={!!labelItem} onClose={() => setLabelItem(null)} title={`Print labels: ${labelItem?.name ?? ""}`} footer={<><Button onClick={() => setLabelItem(null)}>Cancel</Button><Button variant="primary" onClick={() => (window.open(withEntity(`/api/v1/billing/masters/items/labels?ids=${labelItem.id}&copies=${Math.max(1, Number(copies) || 1)}&inline=1`), "_blank", "noopener"), setLabelItem(null))}>Open labels</Button></>}>
         <Field label="How many labels" help="Size and what prints are set in Billing settings, Print"><input className="input" inputMode="numeric" value={copies} onChange={(e) => setCopies(e.target.value)} /></Field>
       </Dialog>
       <Dialog open={add} onClose={() => setAdd(false)} title="New item or service" footer={<><Button onClick={() => setAdd(false)}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.name || !f.sale} onClick={() => save.mutate()}>Save</Button></>}>

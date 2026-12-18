@@ -6,6 +6,7 @@ import { PageHeader } from "../../components/layout";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, Select, Skeleton, useToast } from "../../components/ui";
 import { date as fmtDate } from "../../lib/format";
 import { access, errMsg, useBillingAccess } from "../../lib/billing";
+import { confirmCreate } from "../../components/confirm-create";
 
 export const FREQ_LABEL: Record<string, string> = { weekly: "Every week", monthly: "Every month", quarterly: "Every 3 months", half_yearly: "Every 6 months", yearly: "Every year" };
 
@@ -36,7 +37,7 @@ export function SubscriptionsPage() {
                 {r.last_error && <div className="text-xs text-red-600">Last attempt failed: {r.last_error}</div>}
                 {r.last_invoice_no && <div className="text-xs text-muted">Last invoice {r.last_invoice_no}</div>}
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" icon={Zap} loading={runNow.isPending && runNow.variables === r.id} onClick={() => runNow.mutate(r.id)}>Create now</Button>
+                  <Button size="sm" icon={Zap} loading={runNow.isPending && runNow.variables === r.id} onClick={async () => { if (await confirmCreate({ what: "invoice", numberType: "INVOICE", party: r.party_name, note: `From the repeating invoice "${r.title}"` })) runNow.mutate(r.id); }}>Create now</Button>
                   <Button size="sm" icon={r.active ? Pause : Play} onClick={() => toggle.mutate({ id: r.id, active: !r.active })}>{r.active ? "Pause" : "Resume"}</Button>
                   <Button size="sm" variant="ghost" icon={Trash2} aria-label="Delete" onClick={() => setDel(r.id)} />
                 </div>

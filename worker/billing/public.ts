@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { ApiError } from "../lib/http";
+import { ALL_ENTITIES } from "../../shared/billing/entities";
 
 /**
  * The page a customer opens from the WhatsApp message: /i/:token. No login; the long random token is the key.
@@ -18,8 +19,12 @@ publicBillingRoutes.get("/invoice/:token", async (c) => {
   else if (++h.n > 60) throw new ApiError(429, "rate_limited", "Too many requests. Try again in a minute.");
   if (hits.size > 5000) hits = new Map();
 
-  const stub: any = c.env.BILLING_DO.get(c.env.BILLING_DO.idFromName("default"));
-  const r = await stub.getPublicInvoice(c.req.param("token"));
+  // A link does not say which business issued it; the long random token exists in only one of them.
+  let r: any = null;
+  for (const id of ALL_ENTITIES) {
+    r = await (c.env.BILLING_DO.get(c.env.BILLING_DO.idFromName(id)) as any).getPublicInvoice(c.req.param("token"));
+    if (r?.invoice) break;
+  }
   if (!r?.invoice) throw new ApiError(404, "not_found", "This invoice link is not valid.");
   const i = r.invoice;
   return c.json({

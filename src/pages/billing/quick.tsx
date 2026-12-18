@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, Select, useToast } from "../../components/ui";
-import { bill, errMsg } from "../../lib/billing";
+import { bill, errMsg, useBillingAccess } from "../../lib/billing";
+import { EntityTicks } from "../../components/entity";
+import type { EntityId } from "../../../shared/billing/entities";
 import { rupeesToPaise, useBillingMasters, type Party } from "./parts";
 import { GstinStatus } from "./gstin";
 
@@ -12,9 +14,12 @@ export function QuickParty({ open, onClose, onCreated, type = "CUSTOMER", name =
   const [f, setF] = useState({ name, company: "", phone: "", gstin: "", email: "", address: "", stateCode: "19" });
   const [seed, setSeed] = useState(name);
   if (name !== seed) (setSeed(name), setF((x) => ({ ...x, name })));
+  const [ticks, setTicks] = useState<EntityId[] | null>(null);
+  const mine = useBillingAccess().access?.entities ?? [];
+  const chosen = ticks ?? mine;
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v, ...(k === "gstin" && /^\d{2}/.test(v) ? { stateCode: v.slice(0, 2) } : {}) }));
   const save = useMutation({
-    mutationFn: () => bill.post("/masters/parties", { name: f.name.trim(), company: f.company || undefined, type, phone: f.phone, gstin: f.gstin.trim().toUpperCase() || undefined, email: f.email || undefined, billingAddress: f.address || undefined, stateCode: f.stateCode }),
+    mutationFn: () => bill.post("/masters/parties", { name: f.name.trim(), company: f.company || undefined, type, phone: f.phone, gstin: f.gstin.trim().toUpperCase() || undefined, email: f.email || undefined, billingAddress: f.address || undefined, stateCode: f.stateCode, entities: mine.length > 1 ? chosen : undefined }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["billing-parties"] });
       toast("success", `${type === "VENDOR" ? "Vendor" : "Customer"} added`);
@@ -35,6 +40,7 @@ export function QuickParty({ open, onClose, onCreated, type = "CUSTOMER", name =
           <Field label="State code"><input className="input" maxLength={2} value={f.stateCode} onChange={(e) => set("stateCode", e.target.value)} /></Field>
         </div>
         <Field label="Address"><textarea className="input min-h-16" value={f.address} onChange={(e) => set("address", e.target.value)} /></Field>
+        <EntityTicks value={chosen} onChange={setTicks} />
       </div>
     </Dialog>
   );

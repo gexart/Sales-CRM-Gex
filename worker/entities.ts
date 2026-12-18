@@ -264,7 +264,7 @@ export const opportunities: EntityDef = {
   async afterWrite(c, _id, after, existing) {
     if (after.stage === "closed_won" && existing?.stage !== "closed_won") {
       const user = c.get("user");
-      await onDealWon(c.env, c.req.header("X-Company-Id") || "default", after.account_id as string | null, { id: user.id, name: user.name });
+      await onDealWon(c.env, after.account_id as string | null, { id: user.id, name: user.name });
     }
   },
   extraStatements(c, id, input, existing, after) {

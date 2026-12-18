@@ -1,3 +1,5 @@
+import { booksFor, type Books } from "./entity";
+import { ALL_ENTITIES } from "../../shared/billing/entities";
 import type { Env } from "../env";
 import { now } from "../lib/util";
 import { normalizeBillingSettings } from "../../shared/billing/billing-settings";
@@ -27,7 +29,13 @@ export async function setInvoiceReminders(db: D1Database, invoiceId: string, on:
 export async function runPaymentReminders(env: Env, at = new Date()): Promise<number> {
   const hour = new Date(at.getTime() + 330 * 60_000).getUTCHours();
   if (hour < 10 || hour >= 19 || emailProvider(env) === "off") return 0;
-  const stub: any = env.BILLING_DO.get(env.BILLING_DO.idFromName("default")); // eslint-disable-line @typescript-eslint/no-explicit-any
+  // Each business has its own reminder settings and its own invoices.
+  let sent = 0;
+  for (const id of ALL_ENTITIES) sent += await remindFor(env, await booksFor(env, id), at);
+  return sent;
+}
+
+async function remindFor(env: Env, stub: Books, at: Date): Promise<number> {
   const { reminders } = normalizeBillingSettings((await stub.getAllSettings())?.billing_settings);
   if (!reminders.enabled) return 0;
   const chosen = await env.DB.prepare("SELECT invoice_id, enabled FROM billing_invoice_reminders").all<{ invoice_id: string; enabled: number }>();

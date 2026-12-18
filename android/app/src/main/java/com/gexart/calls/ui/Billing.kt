@@ -1,6 +1,9 @@
 package com.gexart.calls.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gexart.calls.core.Api
 import com.gexart.calls.core.day
+import com.gexart.calls.core.entityOf
 import com.gexart.calls.core.json
 import com.gexart.calls.core.list
 import com.gexart.calls.core.money
@@ -172,11 +176,16 @@ fun PartyDialog(party: JSONObject?, onClose: () -> Unit, onSaved: (JSONObject) -
     var email by remember { mutableStateOf(party?.str("email").orEmpty()) }
     var address by remember { mutableStateOf(party?.str("billingAddress").orEmpty()) }
     var type by remember { mutableStateOf(party?.str("type")?.ifBlank { null } ?: "CUSTOMER") }
+    val me = LocalSession.current
+    // Which businesses have this party. A new one goes to all of them unless unticked.
+    var places by remember { mutableStateOf<List<String>>(party?.optJSONArray("availableIn")?.let { a -> List(a.length()) { a.getString(it) } } ?: if (party == null) me.entities else emptyList()) }
+    val choosePlaces = me.entities.size > 1 && places.isNotEmpty()
     FormDialog(if (party == null) "New party" else "Edit party", "Save", action.busy, name.isNotBlank() && phone.count { it.isDigit() }.let { it == 0 || it >= 10 }, onClose, {
         action.run {
             val body = json("name" to name.trim(), "type" to type, "phone" to phone.trim(), "gstin" to gstin.trim().uppercase(), "billingAddress" to address.trim())
             if (email.isNotBlank() || party != null) body.put("email", email.trim())
             if (gstin.trim().length == 15) body.put("stateCode", gstin.trim().take(2))
+            if (choosePlaces) body.put("entities", org.json.JSONArray(places))
             val result = if (party == null) Api.post("/billing/masters/parties", body) else Api.put("/billing/masters/parties/${party.str("id")}", body)
             onSaved(result.optJSONObject("party") ?: JSONObject())
         }
@@ -187,6 +196,16 @@ fun PartyDialog(party: JSONObject?, onClose: () -> Unit, onSaved: (JSONObject) -
         Field("GSTIN (optional)", gstin, { gstin = it.take(15) }, caps = true)
         Field("Email (optional)", email, { email = it }, keyboard = KeyboardType.Email)
         Field("Billing address", address, { address = it }, lines = 2)
+        if (choosePlaces) {
+            Text("Add to", fontSize = 12.sp)
+            me.entities.forEach { id ->
+                val on = id in places
+                Row(Modifier.fillMaxWidth().clickable { places = if (on) places.filter { it != id }.ifEmpty { places } else places + id }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(on, null)
+                    Text("  " + entityOf(id).name, fontSize = 13.sp)
+                }
+            }
+        }
     }
 }
 

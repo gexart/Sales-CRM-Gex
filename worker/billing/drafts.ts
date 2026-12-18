@@ -5,6 +5,7 @@ import { ApiError } from "../lib/http";
 import { newId, now } from "../lib/util";
 import { hasPermission } from "../../shared/access";
 import { loadAccess } from "./access";
+import { requestEntity } from "./entity";
 
 /** "Save as draft": half-finished invoices, quotations and bills, private to the person who started them. */
 export const draftRoutes = new Hono<AppEnv>();
@@ -18,8 +19,9 @@ const body = z.object({ kind: z.string().min(1).max(60), title: z.string().max(2
 
 draftRoutes.get("/", async (c) => {
   const kind = c.req.query("kind");
-  const rows = await c.env.DB.prepare(`SELECT id, kind, title, updated_at FROM billing_drafts WHERE user_id = ? ${kind ? "AND kind = ?" : ""} ORDER BY updated_at DESC LIMIT 100`)
-    .bind(...(kind ? [c.get("user").id, kind] : [c.get("user").id]))
+  const entity = await requestEntity(c);
+  const rows = await c.env.DB.prepare(`SELECT id, kind, title, updated_at FROM billing_drafts WHERE user_id = ? AND company_id = ? ${kind ? "AND kind = ?" : ""} ORDER BY updated_at DESC LIMIT 100`)
+    .bind(...[c.get("user").id, entity, ...(kind ? [kind] : [])])
     .all();
   return c.json({ data: rows.results ?? [] });
 });
@@ -34,7 +36,7 @@ draftRoutes.post("/", async (c) => {
   const d = body.parse(await c.req.json());
   const id = newId();
   const t = now();
-  await c.env.DB.prepare("INSERT INTO billing_drafts (id, user_id, kind, title, payload, created_at, updated_at) VALUES (?,?,?,?,?,?,?)").bind(id, c.get("user").id, d.kind, d.title ?? null, JSON.stringify(d.payload), t, t).run();
+  await c.env.DB.prepare("INSERT INTO billing_drafts (id, user_id, kind, title, payload, created_at, updated_at, company_id) VALUES (?,?,?,?,?,?,?,?)").bind(id, c.get("user").id, d.kind, d.title ?? null, JSON.stringify(d.payload), t, t, await requestEntity(c)).run();
   return c.json({ data: { id } }, 201);
 });
 
