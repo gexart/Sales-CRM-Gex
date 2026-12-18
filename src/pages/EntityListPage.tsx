@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { api, qs, type Page, type Row } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { ContactImport } from "../components/contact-import";
+import { AssignCalls, LeadImport } from "../components/leads";
 import type { EntityConfig } from "../lib/entities";
 import { PageHeader } from "../components/layout";
 import { EntityForm, RefSelect, useDebounced } from "../components/forms";
@@ -209,6 +211,13 @@ export function EntityListPage({ cfg, headerExtra, toolbarExtra, presets, view, 
             </Button>
             {toolbarExtra}
             <div className="ml-auto flex items-center gap-2">
+              {cfg.route === "contacts" && <ContactImport />}
+              {cfg.route === "accounts" && user && user.role !== "rep" && (
+                <>
+                  <LeadImport />
+                  <AssignCalls />
+                </>
+              )}
               {EXPORTABLE.includes(cfg.route) && (
                 <a href={`/api/v1/imports/export/${cfg.route}.csv${qs(Object.fromEntries(Object.entries(filterValues).filter(([, v]) => v)))}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-white px-3 text-[13px] font-medium shadow-[var(--shadow-card)] hover:bg-slate-50" title="Export the records you can see (current filters)">
                   <Download className="size-3.5" /> <span className="max-sm:hidden">Export</span>

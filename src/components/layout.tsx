@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3, Bell, Briefcase, Building2, CheckSquare, ChevronRight, FolderOpen, LayoutDashboard, LogOut, Megaphone, Menu as MenuIcon, Moon, Rocket, Sun,
   Package, Plus, Search, Send, Settings, Users, X, Telescope, Boxes, FileUp, Repeat, ClipboardCheck, ClipboardList, FileMinus2, FileSignature, FileText, FileX2, Landmark, PackageCheck, Receipt, ShieldCheck, ShoppingCart, Truck, WalletCards, type LucideIcon,
+  PhoneCall,
 } from "lucide-react";
 import { api, qs, type Page, type Row } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -35,7 +36,7 @@ const TABS: NavItem[] = [
 ];
 
 const NAV: { group?: string; items: NavItem[] }[] = [
-  { items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard }, { to: "/autopilot", label: "Autopilot", icon: Rocket }] },
+  { items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard }, { to: "/calling", label: "Daily calls", icon: PhoneCall }, { to: "/autopilot", label: "Autopilot", icon: Rocket }] },
   {
     group: "Database",
     items: [

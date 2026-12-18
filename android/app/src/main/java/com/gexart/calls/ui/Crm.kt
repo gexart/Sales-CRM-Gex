@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -99,7 +100,7 @@ fun CrmHome(where: Where) {
                 Tile("Contacts", Icons.Filled.People) { nav.navigate("contacts") },
                 Tile("Calls", Icons.Filled.Call) { openWeb(context, "/outreach/calls") },
                 Tile("Outreach", Icons.Filled.Send) { openWeb(context, "/outreach") },
-                Tile("Prospecting", Icons.Filled.Search) { openWeb(context, "/prospecting") },
+                Tile("Daily calls", Icons.Filled.PhoneInTalk) { openWeb(context, "/calling") },
                 Tile("Recorder", Icons.Filled.Mic) { context.startActivity(Intent(context, RecorderActivity::class.java)) },
             ))
         }
@@ -425,6 +426,7 @@ fun CrmMore() {
         item { UpdatePanel() }
         item {
             Panel {
+                MenuRow("Daily calls", Icons.Filled.PhoneInTalk, "Who to call today, results and follow-ups") { openWeb(context, "/calling") }
                 MenuRow("Contacts", Icons.Filled.People) { nav.navigate("contacts") }
                 MenuRow("Call recording", Icons.Filled.Mic, "Folder, permissions and activity on this phone") { context.startActivity(Intent(context, RecorderActivity::class.java)) }
                 MenuRow("Calls", Icons.Filled.Call) { openWeb(context, "/outreach/calls") }

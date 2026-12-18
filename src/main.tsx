@@ -14,6 +14,7 @@ import { ErrorBoundary } from "./components/error-boundary";
 
 // Pages load on demand so the first screen is small and fast on a phone connection.
 const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
+const CallingPage = lazy(() => import("./pages/Calling").then((m) => ({ default: m.CallingPage })));
 const EntityListPage = lazy(() => import("./pages/EntityListPage").then((m) => ({ default: m.EntityListPage })));
 const RecordDetailPage = lazy(() => import("./pages/RecordDetailPage").then((m) => ({ default: m.RecordDetailPage })));
 const AccountWorkspace = lazy(() => import("./pages/AccountWorkspace").then((m) => ({ default: m.AccountWorkspace })));
@@ -120,6 +121,7 @@ function Gate() {
         <Route path="outreach/sequences" element={<SequencesPage />} />
         <Route path="outreach/sequences/:id" element={<SequenceDetailPage />} />
         <Route path="outreach/:id" element={<OutreachMessagePage />} />
+        <Route path="calling" element={<CallingPage />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="tasks/:id" element={<RecordDetailPage key="tasks" cfg={C.tasks} crumb={{ label: "Tasks", to: "/tasks" }} />} />
         <Route path="opportunities" element={<OpportunitiesPage />} />
