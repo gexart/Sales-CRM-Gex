@@ -10,6 +10,7 @@ import { PhoneActions } from "../../components/contact-actions";
 import { GstinStatus } from "./gstin";
 import { rupeesToPaise, useBillingMasters } from "./parts";
 import { Fab } from "./ui";
+import { QuickItem } from "./quick";
 import { EntityTicks } from "../../components/entity";
 import { withEntity } from "../../lib/entity";
 import type { EntityId } from "../../../shared/billing/entities";
@@ -115,6 +116,7 @@ export function ItemsPage() {
   const toast = useToast();
   const { taxes, units, defaultUnit } = useBillingMasters();
   const [removing, setRemoving] = useState<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const [editing, setEditing] = useState<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const remove = useMutation({
     mutationFn: (itemId: string) => bill.del(`/masters/items/${itemId}`),
     onSuccess: () => (toast("success", "Deleted"), setRemoving(null), qc.invalidateQueries({ queryKey: ["billing-items"] }), qc.invalidateQueries({ queryKey: ["billing-item-search"] })),
@@ -152,6 +154,7 @@ export function ItemsPage() {
                   <div className="mt-0.5 text-xs text-muted">{it.type === "SERVICE" ? "Service" : "Goods"}{it.hsnSac ? ` · HSN/SAC ${it.hsnSac}` : ""} · GST {taxOf(it.taxRateId)}%</div>
                   <div className="mt-1 flex items-center gap-4">
                     <button type="button" className="text-xs font-medium text-brand-700 underline underline-offset-2" onClick={() => setLabelItem(it)}>Print label</button>
+                    {can("items.manage") && <button type="button" className="text-xs font-medium text-brand-700 underline underline-offset-2" onClick={() => setEditing(it)}>Edit</button>}
                     {can("items.manage") && <button type="button" className="text-xs font-medium text-red-600 underline underline-offset-2" onClick={() => setRemoving(it)}>Delete</button>}
                   </div>
                 </div>
@@ -166,6 +169,7 @@ export function ItemsPage() {
         )}
       </div>
       {can("items.manage") && <Fab onClick={() => setAdd(true)} label="Add item" />}
+      {editing && <QuickItem key={editing.id} open item={editing} onClose={() => setEditing(null)} onCreated={() => undefined} />}
       <Dialog open={!!removing} onClose={() => setRemoving(null)} title={`Delete ${removing?.type === "SERVICE" ? "service" : "item"}?`} footer={<><Button onClick={() => setRemoving(null)}>Keep it</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(removing.id)}>Delete</Button></>}>
         <p className="text-[13px] text-muted"><b>{removing?.name}</b> is removed from this list and can no longer be added to new invoices. Invoices already made keep it as it was.</p>
       </Dialog>

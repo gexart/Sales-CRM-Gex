@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Button, Field, Select, Skeleton, cn } from "../../components/ui";
 import { useDebounced } from "../../components/forms";
 import { bill, inr, useBillingAccess } from "../../lib/billing";
@@ -14,15 +14,21 @@ export function PartyPicker({ value, onPick, type = "CUSTOMER", label = "Custome
   const [open, setOpen] = useState(false);
   const dq = useDebounced(q, 250);
   const [creating, setCreating] = useState(false);
+  const [editId, setEditId] = useState("");
   const { can } = useBillingAccess();
+  const editor = editId ? <QuickParty open editId={editId} type={type === "ANY" ? "CUSTOMER" : type} onClose={() => setEditId("")} onCreated={(p) => onPick(p)} /> : null;
   const list = useQuery({ queryKey: ["billing-party-search", type, dq], queryFn: () => bill.get(`/masters/parties?type=${type === "ANY" ? "" : type}&search=${encodeURIComponent(dq)}&limit=15`), enabled: open });
   if (value)
     return (
       <Field label={label} required>
         <div className="flex items-center justify-between rounded-md border border-line px-3 py-2">
           <div className="min-w-0"><div className="truncate font-medium">{value.name}</div><div className="text-xs text-muted">{value.phone}{value.gstin ? ` · ${value.gstin}` : ""}</div></div>
-          <Button size="sm" variant="ghost" onClick={() => onPick(null)}>Change</Button>
+          <div className="flex shrink-0 items-center">
+            {can("parties.manage") && <Button size="sm" variant="ghost" icon={Pencil} aria-label={`Edit ${value.name}`} title="Edit details" onClick={() => setEditId(value.id)} />}
+            <Button size="sm" variant="ghost" onClick={() => onPick(null)}>Change</Button>
+          </div>
         </div>
+        {editor}
       </Field>
     );
   const rows: Party[] = list.data?.parties ?? [];
@@ -34,14 +40,18 @@ export function PartyPicker({ value, onPick, type = "CUSTOMER", label = "Custome
         {open && (
           <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-line bg-white shadow-lg dark:bg-night">
             {list.isLoading ? <Skeleton className="m-2 h-8" /> : rows.length ? rows.map((p) => (
-              <button key={p.id} type="button" className="block min-h-11 w-full px-3 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-white/5" onClick={() => (onPick(p), setOpen(false))}>
-                <div className="truncate text-[13px] font-medium">{p.name}</div><div className="text-xs text-muted">{p.phone}</div>
-              </button>
+              <div key={p.id} className="flex items-center hover:bg-slate-50 dark:hover:bg-white/5">
+                <button type="button" className="block min-h-11 min-w-0 flex-1 px-3 py-1.5 text-left" onClick={() => (onPick(p), setOpen(false))}>
+                  <div className="truncate text-[13px] font-medium">{p.name}</div><div className="text-xs text-muted">{p.phone}</div>
+                </button>
+                {can("parties.manage") && <button type="button" aria-label={`Edit ${p.name}`} title="Edit details" className="mr-1 flex size-11 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink dark:hover:bg-white/10" onClick={() => (setEditId(p.id), setOpen(false))}><Pencil className="size-4" /></button>}
+              </div>
             )) : <div className="p-3 text-xs text-muted">No match{q ? ` for "${q}"` : ""}.</div>}
             {can("parties.manage") && <button type="button" className="flex min-h-11 w-full items-center justify-center gap-1.5 border-t border-line px-3 text-[13px] font-medium text-brand-700 hover:bg-slate-50 dark:hover:bg-white/5" onMouseDown={(e) => (e.preventDefault(), setCreating(true), setOpen(false))}><Plus className="size-4" />Create {type === "VENDOR" ? "vendor" : "customer"}{q ? ` "${q}"` : ""}</button>}
           </div>
         )}
       </div>
+      {editor}
       <QuickParty open={creating} name={q} type={type === "ANY" ? "CUSTOMER" : type} onClose={() => setCreating(false)} onCreated={(p) => onPick(p)} />
     </Field>
   );
@@ -109,6 +119,7 @@ function ItemSearch({ value, onPick, pct }: { value: string; onPick: (it: any) =
   const [open, setOpen] = useState(false);
   const dq = useDebounced(q, 250);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
   const { can } = useBillingAccess();
   const list = useQuery({ queryKey: ["billing-item-search", dq], queryFn: () => bill.get(`/masters/items?search=${encodeURIComponent(dq)}&limit=15`), enabled: open });
   const rows = list.data?.items ?? [];
@@ -119,13 +130,17 @@ function ItemSearch({ value, onPick, pct }: { value: string; onPick: (it: any) =
       {open && (
         <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line bg-white shadow-lg dark:bg-night">
           {rows.length ? rows.map((it: any) => ( // eslint-disable-line @typescript-eslint/no-explicit-any
-            <button key={it.id} type="button" className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-white/5" onMouseDown={(e) => (e.preventDefault(), onPick(it), setOpen(false))}>
+            <div key={it.id} className="flex items-center hover:bg-slate-50 dark:hover:bg-white/5">
+            <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 px-3 py-1.5 text-left" onMouseDown={(e) => (e.preventDefault(), onPick(it), setOpen(false))}>
               <span className="min-w-0"><span className="block truncate text-[13px] font-medium">{it.name}</span><span className="text-[11px] text-muted">{it.hsnSac ? `HSN/SAC ${it.hsnSac}` : it.type === "SERVICE" ? "Service" : "Goods"}</span></span><span className="shrink-0 text-right"><span className="block text-[13px] font-medium tabular-nums">{inr(it.salePricePaise)}</span><span className="text-[11px] text-muted">{it.priceIncludesTax ? "incl." : "+"} tax {pct(it.taxRateId)}%</span></span>
             </button>
+            {can("items.manage") && <button type="button" aria-label={`Edit ${it.name}`} title="Edit" className="mr-1 flex size-11 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink dark:hover:bg-white/10" onMouseDown={(e) => (e.preventDefault(), setEditing(it), setOpen(false))}><Pencil className="size-4" /></button>}
+            </div>
           )) : <div className="p-3 text-xs text-muted">{list.isLoading ? "Searching…" : `No items${q ? ` for "${q}"` : ""}.`}</div>}
           {can("items.manage") && <button type="button" className="flex min-h-11 w-full items-center justify-center gap-1.5 border-t border-line px-3 text-[13px] font-medium text-brand-700 hover:bg-slate-50 dark:hover:bg-white/5" onMouseDown={(e) => (e.preventDefault(), setCreating(true), setOpen(false))}><Plus className="size-4" />Add new product or service{q ? ` "${q}"` : ""}</button>}
         </div>
       )}
+      {editing && <QuickItem key={editing.id} open item={editing} onClose={() => setEditing(null)} onCreated={(it) => onPick(it)} />}
       <QuickItem open={creating} name={q} onClose={() => setCreating(false)} onCreated={(it) => onPick(it)} />
     </div>
   );
