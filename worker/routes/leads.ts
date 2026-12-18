@@ -171,10 +171,12 @@ leadRoutes.post("/calls/:id/outcome", async (c) => {
   const t = now();
   const label = OUTCOMES[input.outcome];
   const status = input.outcome === "interested" ? "engaged" : input.outcome === "not_interested" ? "disqualified" : input.outcome === "callback" ? "contacted" : null;
+  // Statuses this result must not overwrite: a later "call back" does not undo interest, and customers stay customers.
+  const keep = input.outcome === "callback" ? "'engaged','qualified','active_customer'" : input.outcome === "interested" ? "'qualified','active_customer'" : "'active_customer'";
   await db.batch([
     db.prepare("UPDATE tasks SET status = 'completed', completed_at = ?1, outcome = ?2, updated_at = ?1 WHERE id = ?3").bind(t, input.note ? `${label}: ${input.note}` : label, task.id),
     activityStmt(db, { type: "call", subject: `Call: ${label}`, body: input.note || label, actorId: user.id, accountId: task.account_id, contactId: task.contact_id }),
-    ...(status ? [db.prepare("UPDATE accounts SET status = ?, updated_at = ? WHERE id = ? AND status <> 'active_customer'").bind(status, t, task.account_id)] : []),
+    ...(status ? [db.prepare(`UPDATE accounts SET status = ?, updated_at = ? WHERE id = ? AND status NOT IN (${keep})`).bind(status, t, task.account_id)] : []),
     ...(input.outcome !== "no_answer" && task.contact_id ? [db.prepare("UPDATE contacts SET last_contacted_at = ?, updated_at = ? WHERE id = ?").bind(t, t, task.contact_id)] : []),
     ...(input.next_at && input.outcome !== "not_interested"
       ? [db.prepare(TASK_INSERT).bind(newId(), task.title, task.description, task.account_id, task.contact_id, new Date(input.next_at).toISOString(), task.owner_id, user.id, t, t)]
@@ -216,4 +218,44 @@ leadRoutes.post("/new", async (c) => {
     auditStmt(db, { actorId: user.id, action: "create", entityType: "account", entityId: accountId, summary: `Added lead "${input.company}"`, ip: clientIp(c) }),
   ]);
   return c.json({ data: { id: accountId } }, 201);
+});
+
+// ─── Lead report: how far leads get, and what each agent's calls produced ───
+
+/** Interested: any call logged as Interested, or a status that only comes after interest. */
+const INTERESTED = `(a.status IN ('engaged','qualified','active_customer') OR EXISTS (SELECT 1 FROM tasks t WHERE t.account_id = a.id AND t.type = 'follow_up_call' AND t.status = 'completed' AND t.outcome LIKE 'Interested%'))`;
+const CALLED = `EXISTS (SELECT 1 FROM tasks t WHERE t.account_id = a.id AND t.type = 'follow_up_call' AND t.status = 'completed')`;
+
+/** Managers see everyone; a sales rep sees only their own leads and calls. */
+leadRoutes.get("/report", async (c) => {
+  const user = c.get("user");
+  const q = z.object({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }), category: z.string().max(100).optional() }).parse(c.req.query());
+  const rep = user.role === "rep";
+  const from = new Date(q.from).toISOString();
+  const to = new Date(q.to).toISOString();
+  const db = c.env.DB;
+  const cat = q.category ?? "";
+  // ?1 category ('' = all), ?2 the rep's id ('' = everyone)
+  const mine = rep ? user.id : "";
+  const [categories, agents, won] = await db.batch([
+    db.prepare(
+      `SELECT COALESCE(a.industry,'') AS category, COUNT(*) AS total, SUM(${CALLED} OR ${INTERESTED}) AS called, SUM(${INTERESTED}) AS interested,
+         SUM(a.status = 'active_customer') AS customers, SUM(a.status = 'disqualified') AS lost
+       FROM accounts a WHERE a.archived_at IS NULL AND (?1 = '' OR a.owner_id = ?1) GROUP BY 1 ORDER BY total DESC`,
+    ).bind(mine),
+    db.prepare(
+      `SELECT u.id, u.name, COUNT(*) AS calls, SUM(t.outcome LIKE 'Interested%') AS interested, SUM(t.outcome LIKE 'Call back%') AS callback,
+         SUM(t.outcome LIKE 'No answer%') AS no_answer, SUM(t.outcome LIKE 'Not interested%') AS not_interested
+       FROM tasks t JOIN accounts a ON a.id = t.account_id AND a.archived_at IS NULL JOIN users u ON u.id = t.owner_id
+       WHERE t.type = 'follow_up_call' AND t.status = 'completed' AND t.archived_at IS NULL AND t.completed_at >= ?3 AND t.completed_at <= ?4
+         AND (?1 = '' OR a.industry = ?1) AND (?2 = '' OR t.owner_id = ?2) GROUP BY u.id ORDER BY calls DESC`,
+    ).bind(cat, mine, from, to),
+    db.prepare(
+      `SELECT o.owner_id AS id, u.name, COUNT(*) AS won, SUM(COALESCE(o.amount_minor,0)) AS value_minor
+       FROM opportunities o JOIN accounts a ON a.id = o.account_id JOIN users u ON u.id = o.owner_id
+       WHERE o.stage = 'closed_won' AND o.archived_at IS NULL AND o.closed_at >= ?3 AND o.closed_at <= ?4
+         AND (?1 = '' OR a.industry = ?1) AND (?2 = '' OR o.owner_id = ?2) GROUP BY o.owner_id`,
+    ).bind(cat, mine, from, to),
+  ]);
+  return c.json({ data: { categories: categories.results, agents: agents.results, won: won.results } });
 });
