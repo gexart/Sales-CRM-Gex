@@ -55,7 +55,7 @@ await admin.put("/billing-access/default-entity", { entity: "default" });
 
 console.log("Switching");
 const me = (await admin.get("/billing-access/me")).body.data;
-check("admin has both businesses", me.entities.join() === "default,pvt" && me.defaultEntity === "default", me);
+check("admin has both businesses", me.entities.join() === "pvt,default" && me.defaultEntity === "default", me);
 const a = await prop.get("/billing/sales/invoices"), b = await pvt.get("/billing/sales/invoices");
 check("both open", a.status === 200 && b.status === 200, [a.status, b.status, b.body]);
 check("unknown business refused", (await withEntity(admin, "zzz").get("/billing/sales/invoices")).status === 400);

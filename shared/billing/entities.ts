@@ -4,15 +4,15 @@
  * (the proprietorship); it is not the same thing as "the default entity", which an administrator chooses.
  */
 export const ENTITIES = [
-  { id: "default", name: "Gexart Ventures (Proprietorship)", legalName: "Gexart Ventures", short: "Proprietorship" },
   { id: "pvt", name: "Gexart Ventures Private Limited", legalName: "Gexart Ventures Private Limited", short: "Private Limited" },
+  { id: "default", name: "Gexart Ventures (Proprietorship)", legalName: "Gexart Ventures", short: "Proprietorship" },
 ] as const;
 
 export type EntityId = (typeof ENTITIES)[number]["id"];
 export const ALL_ENTITIES: EntityId[] = ENTITIES.map((e) => e.id);
 
 export const isEntity = (v: unknown): v is EntityId => ALL_ENTITIES.includes(v as EntityId);
-export const entityById = (id: string | null | undefined) => ENTITIES.find((e) => e.id === id) ?? ENTITIES[0];
+export const entityById = (id: string | null | undefined) => ENTITIES.find((e) => e.id === id) ?? ENTITIES.find((e) => e.id === "default")!;
 
 /** What is stored on a user: a JSON array of entity ids. Nothing stored means every entity. */
 export function parseEntityList(stored: string | null | undefined): EntityId[] {
