@@ -133,7 +133,7 @@ export function AssignCalls() {
   const pool = useQuery({ queryKey: ["leads", "pool"], enabled: open, queryFn: () => api.get<{ data: { total: number; categories: { category: string; n: number }[] } }>("/leads/calls").then((r) => r.data) });
   const available = category ? (pool.data?.categories.find((x) => x.category === category)?.n ?? 0) : (pool.data?.total ?? 0);
   const run = useMutation({
-    mutationFn: () => api.post<{ data: { assigned: { name: string; count: number }[] } }>("/leads/calls", { agents: chosen, per_agent: perAgent, category: category || undefined, due_at: new Date(`${date}T18:00:00`).toISOString() }),
+    mutationFn: () => api.post<{ data: { assigned: { name: string; count: number }[] } }>("/leads/calls", { agents: chosen, per_agent: perAgent, category: category || undefined, due_at: new Date(`${date}T23:59:00`).toISOString() }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["leads"] });
       qc.invalidateQueries({ queryKey: ["accounts"] });

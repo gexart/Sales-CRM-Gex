@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Columns3, List } from "lucide-react";
 import { api, type Page, type Row } from "../lib/api";
 import { CONFIGS } from "../lib/entities";
 import * as E from "../../shared/enums";
 import { date, money } from "../lib/format";
 import { EntityListPage } from "./EntityListPage";
-import { Button, Dialog, Field, Skeleton, cn, useToast } from "../components/ui";
+import { useAuth } from "../lib/auth";
+import { Button, Dialog, Field, Select, Skeleton, cn, useToast } from "../components/ui";
 
 function Board({ rows, loading }: { rows: Row[]; loading: boolean }) {
   const qc = useQueryClient();
@@ -150,6 +151,12 @@ export function OpportunitiesPage() {
 export function TasksPage() {
   const [sp, setSp] = useSearchParams();
   const view = sp.get("view") ?? "open";
+  // Whose tasks: your own unless you pick otherwise. Reps only ever see their own, so they get no picker.
+  const { user } = useAuth();
+  const boss = !!user && user.role !== "rep";
+  const who = sp.get("who") ?? "mine";
+  const users = useQuery({ queryKey: ["users", "callers"], enabled: boss, queryFn: () => api.get<{ data: { id: string; name: string }[] }>("/users").then((r) => r.data) });
+  const whose: Record<string, string> = !boss || who === "all" ? {} : who === "mine" ? { mine: "1" } : { owner_id: who };
   // Computed once per view so the query key stays stable between renders.
   const presets = useMemo<Record<string, Record<string, string>>>(() => {
     const endOfDay = new Date();
@@ -160,7 +167,6 @@ export function TasksPage() {
       open: { open: "1" },
       today: { open: "1", due_after: startOfDay.toISOString(), due_before: endOfDay.toISOString() },
       overdue: { open: "1", due_before: new Date().toISOString() },
-      mine: { open: "1", mine: "1" },
       all: {},
     };
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,15 +174,29 @@ export function TasksPage() {
     { v: "open", label: "Open" },
     { v: "today", label: "Due today" },
     { v: "overdue", label: "Overdue" },
-    { v: "mine", label: "Mine" },
-    { v: "all", label: "All" },
+    { v: "all", label: "All statuses" },
   ];
   return (
     <EntityListPage
-      key={view}
+      key={`${view}-${who}`}
       cfg={CONFIGS.tasks}
-      presets={presets[view] ?? presets.open}
+      presets={{ ...(presets[view] ?? presets.open), ...whose }}
       toolbarExtra={
+        <>
+        {boss && (
+          <Select
+            aria-label="Whose tasks"
+            className="w-44"
+            value={who}
+            onChange={(e) => {
+              const n = new URLSearchParams(sp);
+              e.target.value === "mine" ? n.delete("who") : n.set("who", e.target.value);
+              n.delete("page");
+              setSp(n, { replace: true });
+            }}
+            options={[{ value: "mine", label: "My tasks" }, { value: "all", label: "All agents" }, ...(users.data ?? []).filter((u) => u.id !== user?.id).map((u) => ({ value: u.id, label: u.name }))]}
+          />
+        )}
         <div className="flex rounded-md border border-line bg-white p-0.5">
           {tabs.map((t) => (
             <button
@@ -193,6 +213,7 @@ export function TasksPage() {
             </button>
           ))}
         </div>
+        </>
       }
     />
   );

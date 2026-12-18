@@ -42,7 +42,7 @@ function LogCall({ call, onClose }: { call: Call; onClose: () => void }) {
   const toast = useToast();
   const refresh = useRefresh();
   const save = useMutation({
-    mutationFn: () => api.post(`/leads/calls/${call.id}/outcome`, { outcome, note, next_at: next ? at(next, "18:00") : undefined }),
+    mutationFn: () => api.post(`/leads/calls/${call.id}/outcome`, { outcome, note, next_at: next ? at(next, "23:59") : undefined }),
     onSuccess: () => {
       refresh();
       toast("success", next ? `Saved. Follow-up on ${show(at(next, "12:00"))}` : "Call saved");
@@ -101,7 +101,7 @@ function AddLead({ users }: { users: { id: string; name: string }[] }) {
   const toast = useToast();
   const refresh = useRefresh();
   const save = useMutation({
-    mutationFn: () => api.post("/leads/new", { ...f, date: undefined, owner_id: f.owner_id || undefined, due_at: at(f.date, "18:00") }),
+    mutationFn: () => api.post("/leads/new", { ...f, date: undefined, owner_id: f.owner_id || undefined, due_at: at(f.date, "23:59") }),
     onSuccess: () => {
       refresh();
       toast("success", "Lead added to the call list");
