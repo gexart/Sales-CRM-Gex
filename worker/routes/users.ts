@@ -44,6 +44,8 @@ userRoutes.patch("/me", async (c) => {
       now(),
       me.id,
     ),
+    // A new password ends every other sign-in; this one stays.
+    ...(input.password ? [c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND id <> ?").bind(me.id, me.sessionId)] : []),
     auditStmt(c.env.DB, {
       actorId: me.id,
       action: "update",

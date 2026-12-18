@@ -1,3 +1,12 @@
+# Browser protections for every page: https only, no framing by other sites, no type guessing, no leaking links.
+/*
+  Strict-Transport-Security: max-age=15552000; includeSubDomains
+  X-Frame-Options: SAMEORIGIN
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
+  Permissions-Policy: camera=(), geolocation=(), payment=()
+
 # Hashed build files never change, so phones can keep them for a year and skip the re-check on every visit.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

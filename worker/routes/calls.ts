@@ -145,11 +145,13 @@ async function ingestCall(c: Context<AppEnv>, form: FormData) {
     if (dup) return { id: dup.id, duplicate: true };
   }
   let audio: File | null = null;
+  let mime = "application/octet-stream";
   if (file && typeof file !== "string") {
     audio = file as File;
     if (audio.size > CALL_MAX_BYTES) throw new ApiError(400, "too_large", "Recording exceeds 50 MB");
-    const type = audio.type || "application/octet-stream";
-    if (!CALL_AUDIO_MIME_TYPES.includes(type) && !/^audio\//.test(type)) throw new ApiError(400, "unsupported_type", `Unsupported audio type ${type}`);
+    // The type is sent back when the recording is played, so only one plain audio type is kept (never a list or a web page).
+    mime = (audio.type || mime).split(";")[0].trim();
+    if (!CALL_AUDIO_MIME_TYPES.includes(mime) && !/^audio\/[\w.+-]+$/.test(mime)) throw new ApiError(400, "unsupported_type", `Unsupported audio type ${mime}`);
   }
   const { norm, contact, prospect } = await matchPhone(c, meta.phone_number ?? null);
   const id = newId();
@@ -158,7 +160,7 @@ async function ingestCall(c: Context<AppEnv>, form: FormData) {
   if (audio) {
     const safe = (audio.name || "recording").replace(/[^\w.-]+/g, "_").slice(-80);
     fileKey = `calls/${id}/${safe}`;
-    await c.env.FILES.put(fileKey, audio.stream(), { httpMetadata: { contentType: audio.type || "application/octet-stream" }, customMetadata: { user: user.id } });
+    await c.env.FILES.put(fileKey, audio.stream(), { httpMetadata: { contentType: mime }, customMetadata: { user: user.id } });
   }
   const who = (contact?.name as string) ?? (prospect?.name as string) ?? meta.phone_number ?? "unknown number";
   const mins = meta.duration_seconds ? `${Math.floor(meta.duration_seconds / 60)}m ${meta.duration_seconds % 60}s` : "duration unknown";
@@ -169,7 +171,7 @@ async function ingestCall(c: Context<AppEnv>, form: FormData) {
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).bind(
       id, user.id, b(user.deviceId), b(meta.client_ref), b(meta.phone_number), b(norm), meta.direction, meta.started_at, b(meta.duration_seconds),
-      b(contact?.id), b(contact?.account_id), b(prospect?.id), fileKey, audio?.name ?? null, audio?.type ?? null, audio?.size ?? null, audio ? "uploaded" : "no_audio", activityId, t, t,
+      b(contact?.id), b(contact?.account_id), b(prospect?.id), fileKey, audio?.name ?? null, audio ? mime : null, audio?.size ?? null, audio ? "uploaded" : "no_audio", activityId, t, t,
     ),
     db
       .prepare(

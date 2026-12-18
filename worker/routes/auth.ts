@@ -5,6 +5,7 @@ import { appBaseUrl, emailConfigured, issueLinkToken, sendResetEmail } from "../
 import { ApiError, parseJson } from "../lib/http";
 import {
   assertNotRateLimited,
+  burnPasswordCheck,
   clientIp,
   createSession,
   destroySession,
@@ -52,9 +53,10 @@ authRoutes.post("/login", async (c) => {
   const user = await c.env.DB.prepare("SELECT id, password_hash, password_salt, password_iterations, status FROM users WHERE email = ?")
     .bind(email.toLowerCase())
     .first<{ id: string; password_hash: string; password_salt: string; password_iterations: number; status: string }>();
-  const ok =
-    user && user.status === "active" && (await verifyPassword(password, user.password_hash, user.password_salt, user.password_iterations));
-  if (!ok) {
+  const usable = user && user.status === "active" ? user : null;
+  if (!usable) await burnPasswordCheck(password);
+  const ok = usable && (await verifyPassword(password, usable.password_hash, usable.password_salt, usable.password_iterations));
+  if (!ok || !user) {
     await recordFailedLogin(c.env.DB, email, ip);
     throw new ApiError(401, "invalid_credentials", "Email or password is incorrect");
   }

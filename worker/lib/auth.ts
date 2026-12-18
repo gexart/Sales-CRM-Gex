@@ -33,6 +33,11 @@ export async function verifyPassword(password: string, hash: string, salt: strin
   return diff === 0;
 }
 
+/** Spends the same time as a real check, so the reply does not show whether an address has an account. */
+export async function burnPasswordCheck(password: string) {
+  await pbkdf2(password, new Uint8Array(16), PBKDF2_ITERATIONS);
+}
+
 export async function createSession(c: Context<AppEnv>, userId: string) {
   const raw = new Uint8Array(32);
   crypto.getRandomValues(raw);
